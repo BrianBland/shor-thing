@@ -152,3 +152,11 @@ ol.steps{padding-left:1.3em;max-width:72ch}ol.steps li{margin:.5em 0}
 .cl-pt{animation:fadeup .3s both}
 @media(max-width:600px){.kbr{grid-template-columns:minmax(0,1fr)}}
 #l3Red:disabled{opacity:.45;cursor:default}
+.sz{display:grid;grid-template-columns:minmax(0,11.5em) minmax(0,1fr) 4.6em;gap:5px 10px;align-items:center;font-size:13.5px;color:var(--mute);margin-top:12px}
+.sz .me{color:var(--ink);font-weight:600}.sz .n{text-align:right;font-variant-numeric:tabular-nums}
+.sz i{display:block;height:11px;min-width:2px;border-radius:3px;background:var(--mute);opacity:.55}.sz #shrMe{background:var(--green);opacity:1}
+@media (prefers-reduced-motion:no-preference){.sz #shrMe{transition:width .35s ease}}
+.vtab{margin:16px 0 4px;border-bottom:1px solid var(--line)}
+.vrow{display:grid;grid-template-columns:minmax(0,11em) minmax(0,19.5em) minmax(0,1fr);gap:4px 16px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.vrow label{margin:0;font-size:15px;font-weight:600;color:var(--ink)}.vrow select{width:100%}.vrow>div{color:var(--mute)}
+@media (max-width:760px){.vrow{grid-template-columns:1fr}}

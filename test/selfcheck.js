@@ -220,6 +220,33 @@
     check('cliff', done('cliff') && pts.length === 17 && pts[0][0] === 4 && pts.slice(0, 6).every(p => p[1] >= 9) && pts[16][0] === 40 && pts[16][1] <= 2 && pts.slice(-3).reduce((t, p) => t + p[1], 0) <= 6 && /You guessed 25/.test($('clOut').textContent), pts.map(p => p.join(':')).join(' '));
   }
 
+    // SHRINCS: counted signatures grow by 16 bytes, a restore forces the large path, and restarting the count reuses a one-time key
+    const answerWith = (host, truth) => [...host.querySelectorAll('.q')].forEach((row, n) => click(row.querySelector(`button[data-j="${truth[n]}"]`)));
+    click('shrNew'); click('shrSign'); click('shrSign'); click('shrSign');
+    const sh3 = $('shrOut').textContent, bar3 = $('shrMeV').textContent, amber3 = $('shrSvg').querySelectorAll('[fill="var(--warn)"]').length;
+    // the index field grows from one byte to two at depth 9, and the last two keys share that depth
+    for (let n = 4; n <= 9; n++) click('shrSign'); const bar9 = $('shrMeV').textContent; click('shrSign'); const bar10 = $('shrMeV').textContent; click('shrSign'); const spent = $('shrOut').textContent;
+    click('shrNew'); click('shrSign'); click('shrSign'); click('shrSign');
+    click('shrRestore'); const offered = $('shrUnsafe').style.display !== 'none'; click('shrSign'); const shSl = $('shrOut').textContent, barSl = $('shrMeV').textContent;
+    click('shrUnsafe'); const shRe = $('shrOut').textContent;
+    click('shrNew'); click('shrRestore'); click('shrUnsafe'); const shLucky = $('shrOut').textContent; click('shrNew');
+    check('shrincs: sizes follow the draft\'s formula, a restore forces the large path, restarting reuses a key', /key 3,/.test(sh3) && /3 sibling hashes/.test(sh3) && bar3 === '580 B' && amber3 === 3 && bar9 === '677 B' && bar10 === '677 B' && /5,777 bytes/.test(spent) && /all spent/.test(spent) && offered && /5,777 bytes/.test(shSl) && barSl === '5,777 B' && /reused/.test(shRe) && /Lucky/.test(shLucky) && !/reused/.test(shLucky) && $('shrUnsafe').style.display === 'none', `${bar3}, ${amber3} siblings, 9th ${bar9}, 10th ${bar10}, then ${barSl}`);
+    // the answers below are written out here, apart from the page's own key, so a wrong key on the page fails
+    answerWith($('shrQuiz'), [0, 1, 1, 1, 0, 1]); check('shrincs quiz: the page\'s key is the right one', done('shrincs') && /6 of 6 right first time/.test($('shrQuizOut').textContent), $('shrQuizOut').textContent.slice(0, 40));
+
+    // ML-DSA variants: a standard verifier notices four of the signer's six choices
+    const mv = () => $('mvOut').textContent, starts = /Verifies/.test(mv()) && /1,312/.test(mv()) && /2,420/.test(mv());
+    set('mvRnd', 'det'); set('mvMu', 'out'); const harmless = /Verifies/.test(mv()) && !/Mismatch/.test($('mvRndS').textContent + $('mvMuS').textContent);
+    const breaks = [['mvSet', '65', '44'], ['mvMode', 'hash', 'pure'], ['mvCtx', 'app', 'empty'], ['mvXof', 'keccak', 'shake']].map(([id, bad, good]) => {
+      set(id, bad); const r = /Rejected 1 setting/.test(mv()) && /Mismatch/.test($(id + 'S').textContent) && (id !== 'mvSet' || (/1,952/.test(mv()) && /3,309/.test(mv()))) && (id === 'mvXof') === /20,512/.test(mv());
+      set(id, good); return r && /Verifies/.test(mv()) && /Matches/.test($(id + 'S').textContent);
+    });
+    // the Keccak variant is drafted for one size, pure mode and no context: anything else is reported as undefined, not as a rejected signature
+    set('mvXof', 'keccak'); const undefinedCombos = [['mvSet', '87', '44'], ['mvMode', 'hash', 'pure'], ['mvCtx', 'app', 'empty']].map(([id, bad, good]) => { set(id, bad); const r = /Not defined/.test(mv()) && !/Rejected|Verifies|bytes/.test(mv()); set(id, good); return r && /Rejected 1 setting/.test(mv()); });
+    set('mvXof', 'shake'); set('mvRnd', 'hedged'); set('mvMu', 'in');
+    check('ml-dsa variants: four choices break verification and two do not', starts && harmless && breaks.every(Boolean) && undefinedCombos.every(Boolean) && /Verifies/.test(mv()), `harmless ${harmless}, breaking ${breaks.join()}, undefined ${undefinedCombos.join()}`);
+    answerWith($('mvQuiz'), [0, 1, 1, 0, 1, 1, 1]); check('ml-dsa variants quiz: the page\'s key is the right one', done('mlvariants') && /7 of 7 right first time/.test($('mvQuizOut').textContent), $('mvQuizOut').textContent.slice(0, 40));
+
   const games = document.querySelectorAll('.game').length, solved = document.querySelectorAll('.game.done').length;
   check('every challenge solvable', games === solved && $('score').textContent === `${games} / ${games}`, $('score').textContent);
   const empty = [...document.querySelectorAll('svg[id], [id$="Out"]')].filter(e => !e.innerHTML.trim()).map(e => e.id);

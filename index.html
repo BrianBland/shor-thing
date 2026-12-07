@@ -727,6 +727,24 @@
     <p><b>Many keys from one seed phrase still works.</b> A wallet that wants a thousand accounts hashes its master seed with a counter to get a thousand 32-byte seeds and runs each through the picture. That plays the part of the hardened step in the <a href="#hd">key tree</a>: each child comes from a keyed hash of secret material, and nothing public links the children. (BIP-32 itself adds the left half of that hash to the parent private key, as numbers modulo the curve's order, and keeps the right half as the child's chain code. A post-quantum wallet would use hash output as the child's seed directly.) No wallet standard for it has settled yet.</p>
     <p><b>Deriving public keys without the private key does not carry over.</b> An elliptic-curve wallet can give a server its extended public key and let the server compute fresh receiving addresses, because adding a number to a private key adds the matching point to the public key. An ML-DSA public key is a rounded A·s₁ + s₂ whose secrets must stay small, and it has no standardized operation of that kind. Research designs exist for other lattice signatures. For now, a watch-only server has to be handed each address or public key ahead of time.</p>
     <p><b>Is a fresh key per payment still worth it?</b> Elliptic-curve wallets had two reasons: privacy, and keeping the public key behind a hash until the coins are spent. Hiding an unused public key denies any attack on the key its starting point. The part of that benefit that came from Shor's algorithm largely disappears once the key itself resists Shor. The privacy reason is unchanged. On an account-based chain like Base an account keeps one address anyway, and a contract wallet that was built to allow it can replace its key without moving.</p>
+    <h3 id="mldsa-variants">The ML-DSA you'll meet in practice</h3>
+    <p>"ML-DSA" names a family. Two systems can both say they use it and still fail to verify each other's signatures. A signer makes six choices. A verifier depends on four of them and can't even see the other two. Change the signer's choices and watch a standard verifier: FIPS 204, ML-DSA-44, pure mode, empty context.</p>
+    <div class="vtab">
+      <div class="vrow"><label for="mvSet">Parameter set</label><select id="mvSet"><option value="44">ML-DSA-44 (category 2)</option><option value="65">ML-DSA-65 (category 3)</option><option value="87">ML-DSA-87 (category 5)</option></select><div id="mvSetS" aria-live="polite"></div></div>
+      <div class="vrow"><label for="mvMode">Mode</label><select id="mvMode"><option value="pure">Pure: sign the message</option><option value="hash">HashML-DSA: sign its SHA-512 hash</option></select><div id="mvModeS" aria-live="polite"></div></div>
+      <div class="vrow"><label for="mvCtx">Context string</label><select id="mvCtx"><option value="empty">Empty (the default)</option><option value="app">"my-app-v1"</option></select><div id="mvCtxS" aria-live="polite"></div></div>
+      <div class="vrow"><label for="mvXof">Hash inside</label><select id="mvXof"><option value="shake">SHAKE256 (the standard)</option><option value="keccak">Keccak-based (ML-DSA-ETH, a draft)</option></select><div id="mvXofS" aria-live="polite"></div></div>
+      <div class="vrow"><label for="mvRnd">Randomness</label><select id="mvRnd"><option value="hedged">Hedged</option><option value="det">Deterministic</option></select><div id="mvRndS" aria-live="polite"></div></div>
+      <div class="vrow"><label for="mvMu">Where the message is hashed</label><select id="mvMu"><option value="in">Inside the signing module</option><option value="out">Outside it ("external μ")</option></select><div id="mvMuS" aria-live="polite"></div></div>
+    </div>
+    <div class="out" id="mvOut" aria-live="polite"></div>
+    <p>The three parameter sets are the same scheme at three sizes, and the bigger ones cost bytes: 2,420, 3,309 and 4,627 per signature. The context string lets a verifier reject a signature that was made for a different purpose, as long as each purpose uses its own context and the verifier checks for the one it expects. The pre-hash mode is for signers that can only be handed a hash. It is deliberately incompatible with pure mode, and both sides have to agree on which hash. ML-DSA-ETH is a proposal for the EVM, where Keccak is cheap and SHAKE256 is not. It is not FIPS 204, and a signature made for one does not verify under the other.</p>
+    <div class="game" data-game="mlvariants">
+      <div class="gh"><span class="gtag">Challenge</span><b>Will it verify?</b></div>
+      <p>Seven pairs of systems each say they use ML-DSA. Does the verifier accept the signer's signature?</p>
+      <div id="mvQuiz"></div>
+      <div class="out" id="mvQuizOut" aria-live="polite"></div>
+    </div>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> Parameters, sizes, and the details the toy skips</summary><div>
     <div class="scroll"><table>
@@ -745,6 +763,17 @@
     <p><b>Size tricks.</b> A is expanded from a 32-byte seed. Only t₁ goes in the public key, and the hint makes up for the missing t₀.</p>
     <p><b>Randomness.</b> ML-DSA is "hedged" by default: the mask y is derived from the private key, the message and fresh randomness together. If that randomness turns out to be weak or repeated, the signature is still safe, because the mask also depends on the private key and the message. (If the generator reports an error, signing stops. A deterministic mode exists as a separate option.) Compare ECDSA, where a repeated nonce gives away the key.</p>
     <p><b>Things an integrator will hit.</b> Signing time varies with the number of attempts. ML-DSA has no way to recover the public key from a signature, so the public key has to be sent or stored. FIPS 204 also defines a pre-hash variant (HashML-DSA) and a context string; they are not interchangeable with plain ML-DSA, and both sides have to agree on which is in use.</p>
+    <p><b>ML-DSA and Falcon on the EVM.</b> Checking a lattice signature in contract bytecode costs far more gas than a built-in routine would, so there are proposals for built-in verifiers. All of them are drafts, none is adopted, and nothing here says what Base will use.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Proposal</th><th>Verifies</th><th>Details</th></tr></thead>
+      <tbody>
+        <tr><td>EIP-8051 (draft, 2025)</td><td>ML-DSA-44 only, in two forms: one that keeps SHAKE256, and ML-DSA-ETH, which replaces it with a Keccak-based generator</td><td>Both take a 32-byte message and the public key expanded to 20,512 bytes. As drafted, the SHAKE256 form also hashes the message differently from FIPS 204, so don't assume it accepts a signature from a standard signer. Proposes 4,500 gas for each.</td></tr>
+        <tr><td>EIP-8355 (draft, 2026)</td><td>ML-DSA-44, -65 and -87 as FIPS 204 encodes them</td><td>Input is public key, signature, then the whole message, with the empty context. Proposes a base cost of 6,500, 9,000 and 13,500 gas.</td></tr>
+        <tr><td>EIP-8052 (draft)</td><td>Falcon-512</td><td>The same split: hashing to a point with SHAKE256 as in the NIST submission, or with a Keccak-based generator.</td></tr>
+        <tr><td>EIP-7885 (draft)</td><td>Nothing by itself</td><td>A built-in number-theoretic transform, the expensive step that lattice verifiers share.</td></tr>
+      </tbody>
+    </table></div>
+    <p>The choice between a standard verifier and a Keccak variant is a choice about who can sign. Hardware modules, cloud key services and audited libraries implement FIPS 204, and a variant needs its own signing software. Of these drafts, EIP-8355 is the one written to verify what a standard signer produces. The drafts price both forms the same, so the variant's saving is in verifiers written as ordinary contract code, where Keccak is a cheap built-in and SHAKE256 is not.</p>
   </div></details>
 </div></section>
 
@@ -896,6 +925,27 @@
       <div class="out" id="spxOut" aria-live="polite"></div>
     </div>
   </div>
+    <h3 id="shrincs">5. Beyond the standard: SHRINCS keeps count while it can</h3>
+    <p><span class="chip w">Not a NIST standard</span> SHRINCS is an experimental draft written for Bitcoin. It belongs here because it is the trade from steps 3 and 4 made into one scheme. Step 3 gave a small signature as long as the signer remembers which one-time keys are spent. Step 4 removed the remembering and paid for it with 8 KB. SHRINCS puts both behind one public key: a small counted signature while the wallet is sure of its count, and a large uncounted one for when it isn't.</p>
+    <p>Think of a book of numbered tickets, each good for one use, and a bulky pass that always works. Tear off tickets while you know which one is next. If you ever lose your place, don't guess. Use the pass.</p>
+    <p>The tickets are a lopsided Merkle tree. The first one-time key hangs one step below the root, the second two steps, and so on. So the first signature carries one sibling hash, the second carries two, and each signature is normally 16 bytes longer than the one before. A Bitcoin key usually signs once or a few times, which keeps most signatures at the small end.</p>
+  <div class="lab">
+    <div class="fig"><svg id="shrSvg" viewBox="0 0 640 172" role="img" aria-label="A lopsided Merkle tree: ten numbered one-time keys hang at increasing depth below the root, with the path and sibling hashes of the latest signature highlighted"></svg>
+      <div class="sz" id="shrBars" aria-label="Signature sizes compared"></div></div>
+    <div class="ctl">
+      <div class="row"><button type="button" id="shrSign">Sign</button><button type="button" class="ghost" id="shrRestore">Restore from seed backup</button></div>
+      <div class="row" style="margin-top:8px"><button type="button" class="ghost" id="shrUnsafe">Start again at key 1 (unsafe)</button><button type="button" class="ghost" id="shrNew">New key</button></div>
+      <div class="out" id="shrOut" aria-live="polite"></div>
+    </div>
+  </div>
+    <p>Sign a few times, then restore from the backup and sign again. The seed, with the tree's shape and depth that the wallet chose when it made the key, brings back every one-time key. It can't say how many are spent. A restored wallet that started again at key 1 would sign a second message with a used one-time key, which is the mistake the Lamport toy punished. So after a restore, or any doubt about the count, the wallet signs with the large path for the rest of that key's life.</p>
+    <div class="game" data-game="shrincs">
+      <div class="gh"><span class="gtag">Challenge</span><b>Which signature should the wallet make?</b></div>
+      <p>Six wallets hold a SHRINCS key. Pick the path each one should sign with.</p>
+      <div id="shrQuiz"></div>
+      <div class="out" id="shrQuizOut" aria-live="polite"></div>
+    </div>
+    <p>The price of the small path is that the wallet's storage becomes part of its security. A lattice signature has no count to lose. A follow-up design from the same research group, SHRIMPS, is aimed at one seed loaded into several devices. In its example parameters each device can make a compact signature of about 2.5 KB for a key, within a budget of 1,024 device set-ups, and falls back to a larger one after that.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> SLH-DSA parameter sets and where the time goes</summary><div>
     <div class="scroll"><table>
@@ -920,6 +970,9 @@
       <div class="ctl"><div id="hcOut" style="margin-top:0"></div></div>
     </div>
     <p><b>Stateful schemes are standardized too</b> (XMSS and LMS, in NIST SP 800-208), with signatures of 1 to 3 KB. They suit firmware signing, where one careful signer makes few signatures. They are a poor fit for wallets, for the backup reason above.</p>
+    <p><b>SHRINCS in the current draft.</b> The public key is 48 bytes: a seed and two 16-byte roots, one for each path. A counted signature at depth d is 531 + 16d bytes plus an index of 1 to 8 bytes, which gives 548 bytes at depth 1 and 4,619 at the deepest, 255. The fixed part is a 514-byte WOTS+C one-time signature (a 2-byte counter and 32 chain values of 16 bytes), a 16-byte randomizer and one byte for the key's depth. The verifier doesn't ask which shape the tree has, within limits: a key sits 1 to 255 levels down, and positions have to fit in 64 bits. The draft describes the lopsided shape shown above, with up to 256 keys, and a balanced one, where every signature is the same size (660 bytes for 256 keys) and which suits keys that sign many times. The uncounted path runs the SLH-DSA algorithms with parameters outside FIPS 205: a budget of 2⁴⁰ signatures instead of 2⁶⁴ brings 7,856 bytes down to 5,777. The design targets NIST category 1. For a 32-byte message and an empty context, checking the largest counted signature takes 509 SHA-256 compressions, against up to 2,792 for the uncounted one. The first write-up, in December 2025, quoted 324 bytes for the first signature with different parameters. The authors call the code and cryptography experimental, and the security proof is unfinished.</p>
+    <p><b>What a backup has to hold.</b> The counted root is derived from the seed and from the tree's shape and depth, and every signature, on either path, is checked against a public key that contains that root. So a wallet either fixes the shape and the depth in its derivation rules or backs both up with the seed. Those two never change. The counter does, which is why it is the one thing that must not be restored from a backup.</p>
+    <p><b>A count is not an account nonce.</b> A chain with account nonces already stores a counter per account, and it is tempting to use it to pick the one-time key. It doesn't work as is. A one-time key may sign one message ever, on chain or off, and wallets routinely sign several different messages under one nonce: a fee bump, a cancellation, a transaction that is signed and never sent. Each of those uses up a key without moving the confirmed nonce, so the chain can't tell a restored wallet which key is next.</p>
   </div></details>
 </div></section>
 
@@ -1055,9 +1108,9 @@
   <p>None of this is standardized. It's where the sizes might come down.</p>
   <ul class="defs">
     <li><b>Signature aggregation with STARKs.</b> Instead of putting thousands of large signatures in a block, prove once that all of them verified and include only the proof. Draft EIP-8288 (Buterin and Coratger) proposes doing this in the mempool for Ethereum, with a hash-based scheme called leanSPHINCS. An OP Stack proof of concept has been published. It is at the draft stage, with constants still undecided.</li>
-    <li><b>Smaller hash-based signatures.</b> SLH-DSA is sized for 2⁶⁴ signatures per key. Variants that cap the count at around a million and use Keccak (such as "SPHINCS minus", posted on ethresear.ch) get signatures down to roughly 4 KB and verify in ordinary contract code.</li>
+    <li><b>Smaller hash-based signatures.</b> SLH-DSA is sized for 2⁶⁴ signatures per key. Lowering that budget shrinks the signature. Variants that cap the count at around a million and use Keccak (such as "SPHINCS minus", posted on ethresear.ch) get down to roughly 4 KB and verify in ordinary contract code. Keeping a count of used keys shrinks it much further, which is the idea behind <a href="#shrincs">SHRINCS</a>.</li>
     <li><b>Replacing BLS in consensus.</b> Ethereum's validators sign with BLS, which Shor breaks. The Ethereum Foundation's leanSig work pairs an XMSS-style hash-based signature with STARK aggregation.</li>
-    <li><b>Other math.</b> NIST is running a second round for additional signature schemes, including MAYO and UOV (systems of quadratic equations) and SQIsign (maps between elliptic curves, with signatures under 200 bytes but slow signing). A relative of SQIsign, SIKE, was broken outright on a laptop in 2022 after years of study. Newer assumptions carry that risk, and it's one reason hybrids are popular.</li>
+    <li><b>Other math.</b> NIST is running a third round for additional signature schemes, which began in May 2026, including MAYO and UOV (systems of quadratic equations) and SQIsign (maps between elliptic curves, with signatures under 200 bytes but slow signing). A relative of SQIsign, SIKE, was broken outright on a laptop in 2022 after years of study. The one lattice scheme that reached this round, HAWK, has since been withdrawn by its own team. Newer assumptions carry that risk, and it's one reason hybrids are popular.</li>
   </ul>
 </div></section>
 
@@ -1075,12 +1128,15 @@
       <a href="https://csrc.nist.gov/pubs/fips/205/final">FIPS 205: SLH-DSA</a>
       <a href="https://csrc.nist.gov/projects/post-quantum-cryptography">NIST post-quantum project (FIPS 206 status)</a>
       <a href="https://csrc.nist.gov/pubs/ir/8547/final">NIST IR 8547: transition timeline</a>
-      <a href="https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption">NIST selects HQC</a></div>
+      <a href="https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption">NIST selects HQC</a>
+      <a href="https://csrc.nist.gov/projects/pqc-dig-sig/round-3-additional-signatures">NIST additional signatures: round 3 candidates</a></div>
     <div><b>Lattices and post-quantum wallets</b>
       <a href="https://latticechallenge.org/">Darmstadt lattice challenges: public attack records</a>
       <a href="https://eprint.iacr.org/2020/1149">Alkeilani Alkadri et al.: Deterministic wallets in a quantum world (2020)</a>
       <a href="https://eips.ethereum.org/EIPS/eip-8499">ERC-8499 (draft): hash-based key derivation from BIP-39</a>
-      <a href="https://eips.ethereum.org/EIPS/eip-8051">EIP-8051 (draft): precompile for ML-DSA verification</a></div>
+      <a href="https://eips.ethereum.org/EIPS/eip-8051">EIP-8051 (draft): precompile for ML-DSA verification</a>
+      <a href="https://eips.ethereum.org/EIPS/eip-8355">EIP-8355 (draft): precompiles for ML-DSA-44, -65 and -87</a>
+      <a href="https://eips.ethereum.org/EIPS/eip-8052">EIP-8052 (draft): precompile for Falcon</a></div>
     <div><b>Elliptic curves and wallets</b>
       <a href="https://andrea.corbellini.name/2015/05/17/elliptic-curve-cryptography-a-gentle-introduction/">Andrea Corbellini: ECC, a gentle introduction</a>
       <a href="https://blog.cloudflare.com/a-relatively-easy-to-understand-primer-on-elliptic-curve-cryptography/">Cloudflare: a primer on ECC</a>
@@ -1104,6 +1160,10 @@
       <a href="https://cims.nyu.edu/~regev/papers/gghattack.pdf">Nguyen and Regev: Learning a Parallelepiped</a>
       <a href="https://eprint.iacr.org/2024/555">Chen: Quantum Algorithms for Lattice Problems (claim retracted)</a></div>
     <div><b>Hash-based signatures and proofs</b>
+      <a href="https://blog.blockstream.com/shrincs-324-byte-stateful-post-quantum-signatures-with-static-backups">Jonas Nick: SHRINCS explained (2025)</a>
+      <a href="https://github.com/SHRINCS/shrincs-bip">SHRINCS draft specification (work in progress)</a>
+      <a href="https://blog.blockstream.com/shrimps-2-5-kb-post-quantum-signatures-across-multiple-stateful-devices">Jonas Nick: SHRIMPS, for several devices</a>
+      <a href="https://eprint.iacr.org/2025/2203">Kudinov and Nick: Hash-based signature schemes for Bitcoin</a>
       <a href="https://sphincs.org/">SPHINCS+</a>
       <a href="https://vitalik.eth.limo/general/2017/11/09/starks_part_1.html">Buterin: STARKs, part 1</a>
       <a href="https://ethresear.ch/t/how-to-hard-fork-to-save-most-users-funds-in-a-quantum-emergency/18901">Buterin: hard-forking in a quantum emergency</a></div>

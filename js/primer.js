@@ -741,6 +741,7 @@ $('gloss').innerHTML = [
   ['Discrete logarithm', 'Given G and k·G, find k. The problem behind ECDSA, Schnorr, BLS and elliptic-curve key exchange. Shor\'s algorithm solves it.'],
   ['ecrecover', 'The built-in EVM operation that computes the signer\'s address from an ECDSA signature. It is why sending a transaction reveals your public key.'],
   ['Fiat–Shamir', 'Turning an interactive proof into a signature by deriving the verifier\'s challenge from a hash.'],
+  ['HashML-DSA', 'The pre-hash mode of ML-DSA: it signs a hash of the message with a marker in front. A signature made this way does not verify as plain ML-DSA, and the other way round.'],
   ['Hybrid', 'Using a classical and a post-quantum scheme together, so the result is safe if either one holds.'],
   ['KEM', 'Key encapsulation mechanism: one side uses the other\'s public key to produce a shared secret and a ciphertext that carries it.'],
   ['Lattice', 'A regular grid of points in many dimensions.'],
@@ -753,7 +754,9 @@ $('gloss').innerHTML = [
   ['Q-day', 'The day a quantum computer can break the public-key cryptography in use.'],
   ['Recovery value (v)', 'The third part of an Ethereum signature: one bit saying which of two possible nonce points the signer used. With it, anyone can compute the signer\'s public key from the signature.'],
   ['Rejection sampling', 'Discarding outputs that would leak the secret, and trying again. ML-DSA\'s "aborts".'],
+  ['SHRINCS', 'An experimental hash-based signature for Bitcoin with two paths behind one public key: a small one that needs a count of used one-time keys, and a large one that doesn\'t.'],
   ['Stateful', 'A signer that must remember which one-time keys are spent (XMSS, LMS). SLH-DSA is stateless.'],
+  ['Stateful signature', 'A signature scheme whose signer must remember something between signatures, usually which one-time keys are spent. XMSS, LMS and the small path of SHRINCS are stateful; SLH-DSA, ML-DSA and FN-DSA are not.'],
   ['Toffoli gate', 'A three-qubit gate. Counting them is the usual way to cost a quantum algorithm.'],
   ['xpub', 'Extended public key: a public key plus a chain code, enough to derive the public key of every descendant reached by normal (non-hardened) steps.'],
   ['Zero-knowledge proof', 'A proof that a statement is true which reveals nothing else, such as the secret that makes it true.'],
@@ -973,6 +976,104 @@ $('gloss').innerHTML = [
   }
   on('clGo', 'click', run); draw(0);
 })();
+/* ---------- SHRINCS: a counted path and an uncounted fallback under one key ---------- */
+(function shrincs() {
+  // sizes follow the draft spec: 531 bytes of fixed parts, 16 per level of depth d, and an index of ceil(min(d, 64) / 8) bytes; 5,777 for the stateless path
+  const N = 10, SL = 5777, X = k => 40 + k * 62, depth = q => Math.min(q, N - 1), size = q => { const d = depth(q); return 531 + 16 * d + Math.ceil(Math.min(d, 64) / 8); };
+  const REF = [['ECDSA today', 65], ['Falcon-512', 666], ['ML-DSA-44', 2420], ['SHRINCS, uncounted path', SL], ['SLH-DSA-128s', 7856]];
+  let S;
+  function draw() {
+    const q = S.last && S.last.mode === 'sf' ? S.last.q : 0, pq = Math.min(q - 1, N - 2);
+    const line = (x1, y1, x2, y2, hot) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot ? 'var(--green)' : 'var(--line)'}" stroke-width="${hot ? 3 : 1.5}"/>`;
+    let o = '';
+    for (let k = 0; k <= N - 2; k++) {
+      o += line(X(k), 40, X(k + 1), 40, q && (k < pq || (q === N && k === N - 2)));
+      o += line(X(k), 40, X(k), 112, q === k + 1);
+    }
+    for (let k = 0; k <= N - 2; k++) {
+      const hot = q && k <= pq, sib = q && q <= N - 2 && k === q;
+      o += `<circle cx="${X(k)}" cy="40" r="9" fill="${hot ? 'var(--green)' : sib ? 'var(--warn)' : 'var(--bg)'}" stroke="var(--line)" stroke-width="1.5"/>`;
+    }
+    for (let j = 1; j <= N; j++) {
+      const x = X(Math.min(j, N) - 1), y = j === N ? 40 : 112, hot = q === j, sib = q && j !== q && (j < q || (q === N - 1 && j === N)), used = S.used.has(j);
+      o += `<rect x="${x - 19}" y="${y - 13}" width="38" height="26" rx="6" fill="${hot ? 'var(--green)' : sib ? 'var(--warn)' : 'var(--bg)'}" stroke="${used ? 'var(--risk)' : 'var(--line)'}" stroke-width="${used ? 2.5 : 1.5}"/>`
+        + `<text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="13" font-weight="600" style="fill:${hot ? '#fff' : sib ? 'var(--bg)' : 'var(--ink)'}">${j}</text>`
+        + `<text x="${x}" y="${j === N ? y - 20 : y + 30}" text-anchor="middle" font-size="11" style="fill:var(--mute)">${size(j)} B</text>`;
+    }
+    o = `<g opacity="${S.lost && !S.last ? .5 : 1}">${o}</g><text x="31" y="20" font-size="12" style="fill:var(--mute)">root, part of the public key</text>`
+      + `<text x="320" y="164" text-anchor="middle" font-size="12.5" style="fill:${S.lost ? 'var(--risk)' : 'var(--mute)'}">${S.lost ? 'Restored from backup: the keys are back, the count of spent ones is not' : 'Numbered boxes are one-time keys. A red outline means spent'}</text>`;
+    $('shrSvg').innerHTML = o;
+    const cur = S.last ? (S.last.mode === 'sf' ? size(S.last.q) : SL) : 0;
+    $('shrMe').style.width = `${cur / 80}%`; $('shrMeV').textContent = cur ? `${nf(cur)} B` : '';
+  }
+  function say() {
+    const L = S.last; let t;
+    if (!L) t = S.lost ? 'The wallet was restored from its backup. It can rebuild every one-time key, and it has no way to know which ones were already used.' : 'No signature yet. The first will use one-time key 1.';
+    else if (L.mode === 'sl') t = `Signed on the uncounted path: <b>${nf(SL)} bytes</b>, the same every time. ${L.why === 'lost' ? 'This is the only safe choice once the count is uncertain.' : 'The counted keys in this toy are all spent.'}`;
+    else {
+      const d = depth(L.q);
+      t = `Signed with one-time key <b>${L.q}</b>, ${d} step${d > 1 ? 's' : ''} below the root. The signature carries the one-time signature and <b>${d} sibling hash${d > 1 ? 'es' : ''}</b> of 16 bytes (amber): <b>${nf(size(L.q))} bytes</b> in all.`;
+      if (L.unsafe) t += L.reuse ? ' <span class="chip r">One-time key reused</span> Key 1 has now signed two different messages, which can give an observer enough to forge others, as in the Lamport toy at the top of this section. It must never happen.' : ' <span class="chip w">Lucky</span> Key 1 happened to be unused. The wallet had no way to know that.';
+    }
+    $('shrOut').innerHTML = t + `<br><span class="small mute">${S.used.size} of ${N} counted keys spent. The draft's lopsided tree goes up to 256.</span>`;
+    $('shrUnsafe').style.display = S.lost ? '' : 'none';
+  }
+  const paint = () => { draw(); say(); };
+  on('shrSign', 'click', () => {
+    if (!S.lost && S.next <= N) { const q = S.next++; S.used.add(q); S.last = { mode: 'sf', q }; } else S.last = { mode: 'sl', why: S.lost ? 'lost' : 'spent' };
+    paint();
+  });
+  on('shrRestore', 'click', () => { S.lost = true; S.last = null; paint(); });
+  on('shrUnsafe', 'click', () => { const reuse = S.used.has(1); S.used.add(1); S.last = { mode: 'sf', q: 1, unsafe: true, reuse }; paint(); });
+  on('shrNew', 'click', () => { S = { next: 1, used: new Set(), lost: false, last: null }; paint(); });
+  $('shrBars').innerHTML = `<div class="me">This signature</div><div><i id="shrMe" style="width:0"></i></div><div class="n" id="shrMeV"></div>` + REF.map(([n, v]) => `<div>${n}</div><div><i style="width:${v / 80}%"></i></div><div class="n">${nf(v)} B</div>`).join('');
+  $('shrNew').click();
+
+  quiz($('shrQuiz'), [
+    { q: 'A new wallet with a lopsided tree makes its first signature. Its counter lives in the phone\'s secure storage.', a: 0, why: 'The count is known: 548 bytes.' },
+    { q: 'The phone is lost. The owner types the seed phrase into a new phone.', a: 1, why: 'The seed regenerates the keys and not the count. The draft says a signer whose counter is lost or uncertain must refuse the counted path.' },
+    { q: 'The seed is typed into a second device, a laptop, while the phone keeps signing. What should the laptop make?', a: 1, why: 'The laptop can\'t know the phone\'s count, so it would reuse keys the phone has spent. Only the device holding the one trusted counter may use the counted path. A follow-up design called SHRIMPS is aimed at several devices.' },
+    { q: 'The wallet reloads its counter from last night\'s cloud backup of the app.', a: 1, why: 'A backed-up counter can be older than the last signature. The draft says counters must not be backed up and restored.' },
+    { q: 'A hardware wallet has made 40 counted signatures from a lopsided tree of 256 keys, and its counter has never left the device.', a: 0, why: 'The count is known and keys remain. Signature 41 is 1,193 bytes.' },
+    { q: 'The app crashed while signing and can\'t tell whether the counter was saved.', a: 1, why: 'Uncertain counts as lost.' },
+  ], ['Small counted signature', 'Large uncounted signature'], (first, n) => { $('shrQuizOut').innerHTML = `<span class="chip s">Done</span> ${first} of ${n} right first time. The rule is one line: if there is any doubt about the count, don't use it.`; solve('shrincs'); });
+})();
+
+/* ---------- ML-DSA variants: which signing choices a standard verifier notices ---------- */
+(function variants() {
+  const SZ = { 44: [1312, 2420], 65: [1952, 3309], 87: [2592, 4627] };
+  // [select id, value a standard ML-DSA-44 verifier expects (null = it can't tell), what to say otherwise]
+  const ROWS = [
+    ['mvSet', '44', v => `ML-DSA-${v} keys and signatures are ${nf(SZ[v][0])} and ${nf(SZ[v][1])} bytes. An ML-DSA-44 verifier can't parse them.`],
+    ['mvMode', 'pure', () => 'HashML-DSA signs the message\'s hash with a marker byte and the hash function\'s identifier in front, so a pure verifier derives a different challenge. Two HashML-DSA users also have to pick the same pre-hash.'],
+    ['mvCtx', 'empty', () => 'The context string is part of what gets signed. Both sides have to use the same one.'],
+    ['mvXof', 'shake', () => 'ML-DSA-ETH swaps SHAKE256 for a Keccak-based generator, which is cheaper to compute in contract code. The values derived by hashing come out different, so a FIPS 204 verifier rejects.'],
+    ['mvRnd', null, v => v === 'hedged' ? 'Fresh randomness mixed with the key and message. This is the default.' : 'No fresh randomness: the same key and message always give the same signature. Easier to test, with less protection against fault attacks.'],
+    ['mvMu', null, v => v === 'in' ? 'The signing module hashes the message itself.' : 'The message digest μ is computed outside the module, as some hardware requires. That moves the work and changes nothing about the signature.'],
+  ];
+  function paint() {
+    let bad = 0;
+    ROWS.forEach(([id, want, why]) => {
+      const v = $(id).value, ok = want === null || v === want; if (!ok) bad++;
+      $(id + 'S').innerHTML = want === null ? `<span class="chip">Verifier can't tell</span> ${why(v)}` : ok ? '<span class="chip s">Matches</span>' : `<span class="chip r">Mismatch</span> ${why(v)}`;
+    });
+    const [pk, sig] = SZ[$('mvSet').value], eth = $('mvXof').value === 'keccak';
+    if (eth && (bad > 1)) { $('mvOut').innerHTML = '<span class="chip w">Not defined</span> The draft defines ML-DSA-ETH only at the ML-DSA-44 size, in pure mode, with no context string. Nobody has specified this combination, so there is no signature to check.'; return; }
+    $('mvOut').innerHTML = `Public key ${nf(pk)} bytes and signature ${nf(sig)} bytes in the standard encoding. ${eth ? 'The proposed ML-DSA-ETH verifier takes the key expanded to 20,512 bytes. ' : ''}` + (bad ? `<span class="chip r">Rejected</span> ${bad} setting${bad > 1 ? 's' : ''} the verifier depends on ${bad > 1 ? 'differ' : 'differs'}.` : '<span class="chip s">Verifies</span> Every setting the verifier depends on matches.');
+  }
+  ROWS.forEach(([id]) => on(id, 'input', paint)); paint();
+
+  quiz($('mvQuiz'), [
+    { q: 'The signer\'s library uses hedged signing. The verifier\'s own library signs deterministically.', a: 0, why: 'Verification is the same for both.' },
+    { q: 'The signer used HashML-DSA with SHA-512. The verifier calls plain ML-DSA verify on the same message.', a: 1, why: 'The two modes sign differently framed input. FIPS 204 keeps them apart on purpose.' },
+    { q: 'The signer holds an ML-DSA-65 key. The contract calls an ML-DSA-44 verifier.', a: 1, why: 'Different sizes: 1,952 and 3,309 bytes against 1,312 and 2,420.' },
+    { q: 'The signer\'s hardware module was handed the digest μ, computed by the host.', a: 0, why: 'Same signature format, same verifier.' },
+    { q: 'The signer used a Keccak-based ML-DSA-ETH library. The verifier is a FIPS 204 library.', a: 1, why: 'The hashes inside differ, so the challenge does too.' },
+    { q: 'The signer used a "Dilithium3" library from 2022. The verifier is ML-DSA-65.', a: 1, why: 'The final standard changed details from the competition version, so the two don\'t interoperate.' },
+    { q: 'The signer set the context string to "my-app-v1". The verifier uses the default, empty one.', a: 1, why: 'The context is part of the signed input.' },
+  ], ['Verifies', 'Rejected'], (first, n) => { $('mvQuizOut').innerHTML = `<span class="chip s">Done</span> ${first} of ${n} right first time. "We both use ML-DSA" is the start of the conversation: also agree on the parameter set, the mode and its pre-hash, the context and the hash inside.`; solve('mlvariants'); });
+})();
+
 }
 /* links into a folded Expert part open it */
 const openTarget = () => { const d = document.getElementById(location.hash.slice(1)); if (d && d.tagName === 'DETAILS') d.open = true; };

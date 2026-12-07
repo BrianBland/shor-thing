@@ -4,7 +4,7 @@ A hands-on primer for Q-day: the cryptography a chain like Base runs on today, w
 
 **Read it:** https://brianbland.github.io/shor-thing/
 
-Every topic is written at three depths (Plain, How it works, Expert) and has a toy to play with. There are 20 short challenges; progress is kept in your browser.
+Every topic is written at three depths (Plain, How it works, Expert) and has a toy to play with. There are 22 short challenges; progress is kept in your browser.
 
 1. **Today's cryptography**: hashes, signatures, elliptic curves and ECDSA, seed phrases and key trees, and where each sits in a rollup.
 2. **Quantum computing**: qubits and interference, Shor, Grover, and what quantum computers can't do (including "what if P = BQP?").
