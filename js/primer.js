@@ -854,7 +854,7 @@ $('gloss').innerHTML = [
 /* ---------- a lattice in three dimensions ---------- */
 (function lattice3d() {
   const X = window.LX, svg = $('l3Svg'), P = X.points3(24), v3 = a => `(${a.map(n => String(Math.round(n)).replace('-', '−')).join(', ')})`, lens = B => B.map(b => f2(X.len3(b), 1)).join(', ');
-  let yaw = .7, pitch = .32, BB, shown, pin, busy = false, reducedIn = 0, drag = null, vis = false, raf = 0;
+  let yaw = .7, pitch = .32, BB, shown, pin, busy = false, reducedIn = 0, drag = null, vis = false, raf = 0, dim = 3, K, privMax = 0, pubMin = 0, outcome = null;
   svg.innerHTML = LAT.arrowDefs('l3g', 'var(--safe)') + LAT.arrowDefs('l3b', 'var(--risk)') + `<g id="l3D">${P.map(() => '<circle fill="var(--ink)"/>').join('')}</g>`
     + '<line class="b" stroke="var(--risk)" stroke-width=".5" marker-end="url(#l3b)"/>'.repeat(3) + '<line class="g" stroke="var(--safe)" stroke-width=".65" marker-end="url(#l3g)"/>'.repeat(3)
     + '<line id="l3Lb" stroke="var(--risk)" stroke-width=".4" stroke-dasharray="1 .7"/><circle id="l3Rb" r="1.6" fill="none" stroke="var(--risk)" stroke-width=".6"/><line id="l3Lg" stroke="var(--safe)" stroke-width=".5"/><circle id="l3Rg" r="1.3" fill="none" stroke="var(--safe)" stroke-width=".7"/><path id="l3X" stroke="var(--ink)" stroke-width=".6"/>';
@@ -875,7 +875,7 @@ $('gloss').innerHTML = [
     $('l3Out').innerHTML = `Pin ✕ at ${v3(pin)}. The nearest dot is ${f2(dt)} away.<br>
       <span class="safe"><b>Short basis</b></span>, lengths ${lens(X.G3)}: lands ${f2(dg)} away ${dg - dt < 1e-6 ? '<span class="chip s">nearest</span>' : '<span class="chip w">close</span>'}<br>
       <span class="risk"><b>${reducedIn ? 'Public basis after the attack' : 'Long basis'}</b></span>, lengths ${lens(BB)}: lands ${f2(db)} away ${db - dt < 1e-6 ? `<span class="chip s">${reducedIn ? 'nearest' : 'lucky'}</span>` : db - dg < 1e-6 ? '<span class="chip w">close</span>' : `<span class="chip r">${f2(db / Math.max(dt, .01), 1)}× farther</span>`}
-      ${reducedIn ? `<br><span class="small mute">Reduced in ${reducedIn} moves to ${BB.map(v3).join(', ')}: as short as the private basis. The line above shows how its rounding does for this pin.</span>` : '<br><span class="small mute">Both bases describe the same dots. The long one is the public key.</span>'}`;
+      ${reducedIn ? `<br><span class="small mute">Reduced in ${reducedIn} moves to ${BB.map(v3).join(', ')}: as short as the private basis. The line above shows how its rounding does for this pin. Now raise the dimensions and attack again.</span>` : '<br><span class="small mute">Both bases describe the same dots. The long one is the public key.</span>'}`;
   }
   const newPin = () => { pin = [0, 1, 2].map(() => (Math.random() - .5) * 18); draw(); say(); };
   const newBasis = () => { BB = X.scramble3(); shown = BB; reducedIn = 0; $('l3Red').disabled = false; draw(); say(); };
@@ -890,13 +890,54 @@ $('gloss').innerHTML = [
       tween(280, t => { shown = a.map((r, j) => r.map((x, k) => x + (b[j][k] - x) * t)); draw(); }, next);
     })();
   }
-  on('l3Pin', 'click', () => { if (!busy) newPin(); }); on('l3New', 'click', () => { if (!busy) newBasis(); }); on('l3Red', 'click', reduce);
+  /* ---- more than three dimensions: nothing to draw, so show how long each basis vector is ---- */
+  const DIMS = [3, 10, 20, 40, 60, 80, 100], QN = 23, bars = $('l3Bars'), BW = 440, BH = 300, bl = 40, br = 10, bt = 28, bb = 38;
+  const ly = v => bt + (1 - Math.log10(Math.max(v, 1)) / Math.log10(200)) * (BH - bt - bb), sortedLens = B => B.map(r => Math.hypot(...r)).sort((a, b) => a - b);
+  function drawBars(L) {
+    const w = (BW - bl - br) / L.length;
+    bars.innerHTML = [1, 10, 100].map(v => `<line x1="${bl}" x2="${BW - br}" y1="${ly(v)}" y2="${ly(v)}" stroke="var(--line)"/><text x="${bl - 8}" y="${ly(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`).join('')
+      + L.map((v, i) => `<rect x="${bl + i * w + w * .1}" y="${ly(v)}" width="${w * .8}" height="${BH - bb - ly(v)}" fill="var(--risk)" opacity="${v <= privMax + 1e-9 ? 1 : .5}"/>`).join('')
+      + `<line x1="${bl}" x2="${BW - br}" y1="${ly(privMax)}" y2="${ly(privMax)}" stroke="var(--safe)" stroke-width="2" stroke-dasharray="6 4"/>`
+      + `<text x="${BW - br - 4}" y="${ly(privMax) + 17}" text-anchor="end" font-size="13" font-weight="600" fill="var(--safe)" stroke="var(--panel)" stroke-width="3" paint-order="stroke">private key: up to ${f2(privMax, 1)} long</text>`
+      + `<text x="${bl}" y="16" font-size="12.5" fill="var(--ink)">length of each vector (log scale)</text><text x="${(bl + BW - br) / 2}" y="${BH - 12}" text-anchor="middle" font-size="12.5" fill="var(--ink)">the ${L.length} public basis vectors, shortest first</text>`;
+  }
+  const sayN = extra => { $('l3Out').innerHTML = `${dim} dimensions can't be drawn, so each bar is one vector of the public basis and its height is that vector's length. The dashed line is the length of the private key's longest vector. The benchmark: does the attack end with a vector at least that short?<br>${extra}`; };
+  function newLattice() {
+    K = X.planted(dim / 2, QN); privMax = Math.max(...K.priv.map(r => Math.hypot(...r))); outcome = null; $('l3Red').disabled = false;
+    const L = sortedLens(K.pub); pubMin = L[0]; drawBars(L);
+    sayN(`Public basis: ${dim} vectors, the shortest ${f2(L[0], 1)} long. Private key: ${dim / 2} vectors, the longest ${f2(privMax, 1)}.`);
+  }
+  function reduceN() {
+    if (busy || outcome) return; busy = true; $('l3Out').textContent = `Reducing a ${dim}-dimensional basis…`;
+    setTimeout(() => {                                                        // let the message paint before the work starts
+      const W = K.pub.map(r => r.slice()); let frames = [sortedLens(W)], stride = 1, moves = 0;
+      // keep at most 160 snapshots however long the reduction runs: when full, drop every other one and sample half as often
+      X.lll(W, .99, B => { if (++moves % stride) return; frames.push(sortedLens(B)); if (frames.length > 160) { frames = frames.filter((_, i) => i % 2 === 0); stride *= 2; } });
+      const end = sortedLens(W); frames.push(end);
+      tween(Math.min(3200, 600 + moves / 4), t => drawBars(frames[Math.round(t * (frames.length - 1))]), () => {
+        const best = end[0], won = best <= privMax + 1e-9; outcome = won ? 'won' : 'lost'; busy = false; $('l3Red').disabled = true;
+        sayN(`Reduced in ${nf(moves)} moves. The shortest vector it ended with is <b>${f2(best, 1)}</b> long, ${won
+          ? `no longer than the private key's longest (${f2(privMax, 1)}). <span class="chip r">the attack reached private-key length</span><br><span class="small mute">That is this toy's benchmark. It is not the same as recovering the key. Try more dimensions.</span>`
+          : `which is <b>${f2(best / privMax, 1)}×</b> the private key's longest (${f2(privMax, 1)}). <span class="chip s">the attack fell short</span><br><span class="small mute">${best >= pubMin - 1e-9 ? 'It ended with nothing shorter than the public basis started with. ' : ''}This run is finished. A different starting order or stronger reduction can do better; the strongest known methods cost exponentially more as their block size grows.</span>`}`);
+      });
+    });
+  }
+  function setDim(d) {
+    if (busy) return; dim = d; const flat = d !== 3;
+    svg.style.display = flat ? 'none' : ''; bars.style.display = flat ? '' : 'none'; $('l3Pin').style.display = $('l3SpinL').style.display = flat ? 'none' : '';
+    $('l3New').textContent = flat ? 'New lattice' : 'New public basis';   // above 3D the button draws a fresh lattice and key, not another basis of the same one
+    $('l3Dims').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === d));
+    if (flat) newLattice(); else { newBasis(); kick(); }
+  }
+  $('l3Dims').innerHTML = DIMS.map(d => `<button type="button" data-d="${d}" aria-pressed="${d === 3}">${d}</button>`).join('');
+  $('l3Dims').addEventListener('click', e => { const b = e.target.closest('button[data-d]'); if (b) setDim(+b.dataset.d); });
+  on('l3Pin', 'click', () => { if (!busy) newPin(); }); on('l3New', 'click', () => { if (!busy) (dim === 3 ? newBasis : newLattice)(); }); on('l3Red', 'click', () => (dim === 3 ? reduce : reduceN)());
   svg.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; svg.setPointerCapture(e.pointerId); svg.style.cursor = 'grabbing'; });
   svg.addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - drag[0]) * .01; if (e.pointerType === 'mouse') pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - drag[1]) * .01)); drag = [e.clientX, e.clientY]; draw(); });
   const drop = () => { drag = null; svg.style.cursor = 'grab'; }; svg.addEventListener('pointerup', drop); svg.addEventListener('pointercancel', drop);
   /* slow turn while on screen; off under reduced motion */
   if (reduced) $('l3Spin').checked = false;
-  function spin() { raf = 0; if (!vis || !$('l3Spin').checked) return; if (!drag && !busy) { yaw += .0035; draw(); } raf = requestAnimationFrame(spin); }
+  function spin() { raf = 0; if (!vis || dim !== 3 || !$('l3Spin').checked) return; if (!drag && !busy) { yaw += .0035; draw(); } raf = requestAnimationFrame(spin); }
   const kick = () => { if (!raf) raf = requestAnimationFrame(spin); };
   new IntersectionObserver(es => { vis = es[0].isIntersecting; kick(); }).observe(svg); on('l3Spin', 'input', kick);
   BB = X.scramble3(); shown = BB; newPin();

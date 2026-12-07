@@ -194,6 +194,23 @@
     check('3D lattice: reduction recovers a basis as short as the private one', before[0] === '5.1,5.2,6.2' && before[1] !== before[0] && after[1] === '5.1,5.2,6.2' && /Public basis after the attack/.test($('l3Out').textContent) && $('l3Red').disabled, `${before[1]} -> ${after[1]}`);
     click('l3New'); check('3D lattice: a new public basis is long again', lens()[1] !== '5.1,5.2,6.2' && !$('l3Red').disabled, lens()[1]);
 
+    // more dimensions. First the behaviour, on two fixed lattices so that luck plays no part: the attack reaches private-key length at 20 dimensions and not at 100
+    const fixed = (N, sd2) => {
+      const g = () => { sd2 |= 0; sd2 = sd2 + 0x6D2B79F5 | 0; let t = Math.imul(sd2 ^ sd2 >>> 15, 1 | sd2); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+      const Kx = X.planted(N, 23, g), B = Kx.pub.map(r => r.slice()), len = v => Math.hypot(...v); X.lll(B);
+      return { best: Math.min(...B.map(len)), target: Math.max(...Kx.priv.map(len)), start: Math.min(...Kx.pub.map(len)) };
+    };
+    const f20 = fixed(10, 2024), f100 = fixed(50, 2024);
+    check('more dimensions: on fixed lattices the attack reaches private-key length at 20 and not at 100', f20.start > f20.target && f20.best <= f20.target && f100.start > f100.target && f100.best > f100.target, `ended at ${(f20.best / f20.target).toFixed(2)}× and ${(f100.best / f100.target).toFixed(2)}× the private length`);
+    // then the widget, on whatever lattices it draws: its verdict has to agree with the two lengths it prints
+    const dimBtn = d => [...$('l3Dims').querySelectorAll('button')].find(b => b.textContent === String(d));
+    const attackAt = async d => { click(dimBtn(d)); const shown = $('l3Bars').querySelectorAll('rect').length, label = $('l3New').textContent; click('l3Red'); for (let i = 0; i < 600 && !/reached private-key length|fell short/.test($('l3Out').textContent); i++) await wait(100); return [$('l3Out').textContent, shown, label]; };
+    const agrees = t => { const m = t.match(/ended with is ([\d.]+) long[\s\S]*?longest \(([\d.]+)\)/); return !!m && (Math.abs(m[1] - m[2]) < .06 || /reached private-key length/.test(t) === (+m[1] <= +m[2])); };
+    const [lo, loBars, loLabel] = await attackAt(20), [hi, hiBars] = await attackAt(100);
+    check('more dimensions: the widget\'s verdict agrees with the lengths it shows', agrees(lo) && agrees(hi) && loBars === 20 && hiBars === 100 && loLabel === 'New lattice' && $('l3Red').disabled, (hi.match(/ended with[\s\S]{0,70}/) || [''])[0]);
+    click(dimBtn(3)); const tall = id => $(id).getBoundingClientRect().height;
+    check('more dimensions: back to the 3D picture', tall('l3Svg') > 0 && tall('l3Bars') === 0 && tall('l3Pin') > 0 && $('l3New').textContent === 'New public basis' && /Pin/.test($('l3Out').textContent) && !$('l3Red').disabled);
+
     // the cliff: the attack always wins when small and never when large
     click('clGo'); check('cliff: asks for a guess first', /guess first/i.test($('clOut').textContent) && !done('cliff'));
     set('clGuess', 25); click('clGo'); for (let i = 0; i < 600 && !done('cliff'); i++) await wait(100);

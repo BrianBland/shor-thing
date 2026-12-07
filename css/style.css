@@ -151,3 +151,4 @@ ol.steps{padding-left:1.3em;max-width:72ch}ol.steps li{margin:.5em 0}
 .tsl{font-variant-numeric:tabular-nums}.tsl .mono{font-size:13px}
 .cl-pt{animation:fadeup .3s both}
 @media(max-width:600px){.kbr{grid-template-columns:minmax(0,1fr)}}
+#l3Red:disabled{opacity:.45;cursor:default}

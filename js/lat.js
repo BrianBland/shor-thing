@@ -141,6 +141,23 @@
   }
   function points3(R) { const P = []; for (let a = -8; a <= 8; a++) for (let b = -8; b <= 8; b++) for (let c = -8; c <= 8; c++) { const p = lin3(G3, [a, b, c]); if (len3(p) <= R) P.push(p); } return P; }
 
-  const LX = { mod, cen, inv, T, decompose, keygen, sign, verify, forge, matVec, solveMod, lll, gso, lweAttack, G3, len3, lin3, det3, coords3, babai3, closest3, scramble3, points3 };
+  /* ---------- a lattice in 2N dimensions with short private vectors, built the way NTRU-style schemes build theirs ----------
+     Private: N rows (F_i | G_i) with entries −1, 0, 1. Public: H with F·H = G mod q, and the basis rows (e_i | H_i) and (0 | q·e_j). */
+  function planted(N, q, rnd = Math.random) {
+    for (; ;) {
+      const small = () => Array.from({ length: N }, () => Array.from({ length: N }, () => Math.floor(rnd() * 3) - 1)), F = small(), G = small(), cols = [];
+      for (let j = 0; j < N; j++) { const c = solveMod(F, G.map(r => r[j]), q); if (!c) break; cols.push(c); }
+      if (cols.length < N) continue;                                          // F was not invertible mod q; draw again
+      const pub = [];
+      for (let i = 0; i < N; i++) pub.push([...F.map((_, j) => +(i === j)), ...cols.map(c => c[i])]);
+      for (let j = 0; j < N; j++) { const v = new Array(2 * N).fill(0); v[N + j] = q; pub.push(v); }
+      const priv = F.map((r, i) => [...r, ...G[i]]), len = v => Math.hypot(...v);
+      // now and then the public basis already contains a vector as short as the private ones (a private row can land in it unchanged); that would make the benchmark meaningless, so draw again
+      if (Math.min(...pub.map(len)) <= Math.max(...priv.map(len))) continue;
+      return { pub, priv };
+    }
+  }
+
+  const LX = { planted, mod, cen, inv, T, decompose, keygen, sign, verify, forge, matVec, solveMod, lll, gso, lweAttack, G3, len3, lin3, det3, coords3, babai3, closest3, scramble3, points3 };
   if (typeof module !== 'undefined') module.exports = LX; else G.LX = LX;
 })(typeof window !== 'undefined' ? window : globalThis);
