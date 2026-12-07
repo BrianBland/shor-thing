@@ -13,7 +13,8 @@ const page = process.env.URL || pathToFileURL(join(dirname(fileURLToPath(import.
 const [mode, out, width = '1200', theme, anchor = ''] = process.argv.slice(2);
 const shot = mode === 'shot', W = +width;
 
-const proc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'shor-thing-'))}`, '--no-first-run', '--disable-gpu', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+// extensions are off so that one injected into https pages cannot fail the check with its own errors
+const proc = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'shor-thing-'))}`, '--no-first-run', '--disable-gpu', '--disable-extensions', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const fail = msg => { console.error(msg); proc.kill(); process.exit(1); };
 const startup = setTimeout(() => fail('Chrome did not start'), 20000);
 const port = await new Promise(res => { let buf = ''; proc.stderr.on('data', d => { buf += d; const m = buf.match(/DevTools listening on ws:\/\/[^:]+:(\d+)/); if (m) res(m[1]); }); });
