@@ -8,7 +8,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const page = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html')).href;
+// URL=https://… checks a deployed copy instead of the local file
+const page = process.env.URL || pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.html')).href;
 const [mode, out, width = '1200', theme, anchor = ''] = process.argv.slice(2);
 const shot = mode === 'shot', W = +width;
 

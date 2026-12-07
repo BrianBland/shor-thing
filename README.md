@@ -29,7 +29,11 @@ python3 -m http.server   # then open http://localhost:8000
 node test/run.mjs
 ```
 
-or open `index.html?selfcheck` and read the browser console.
+or open `index.html?selfcheck` and read the browser console. To check the deployed copy:
+
+```sh
+URL=https://brianbland.github.io/shor-thing/ node test/run.mjs
+```
 
 ## Layout
 
