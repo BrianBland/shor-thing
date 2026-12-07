@@ -1,0 +1,46 @@
+# Shor Thing
+
+A hands-on primer for Q-day: the cryptography a chain like Base runs on today, what a quantum computer does to it, and the NIST post-quantum schemes that replace it.
+
+**Read it:** https://brianbland.github.io/shor-thing/
+
+Every topic is written at three depths (Plain, How it works, Expert) and has a toy to play with. There are 18 short challenges; progress is kept in your browser.
+
+1. **Today's cryptography**: hashes, signatures, elliptic curves and ECDSA, seed phrases and key trees, and where each sits in a rollup.
+2. **Quantum computing**: qubits and interference, Shor, Grover, and what quantum computers can't do (including "what if P = BQP?").
+3. **Q-day**: which keys are exposed, and how far away the machines are.
+4. **Post-quantum cryptography**: ML-DSA, ML-KEM, FN-DSA (Falcon) and SLH-DSA, and what they cost a chain.
+
+This is an unofficial explainer. It is not a roadmap and not security advice.
+
+## Run it
+
+It is a static page with no build step and no dependencies.
+
+```sh
+python3 -m http.server   # then open http://localhost:8000
+```
+
+## Check it
+
+`test/selfcheck.js` plays every challenge in the page and checks the toys give the right answers. Run it in headless Chrome (Node 22 or later):
+
+```sh
+node test/run.mjs
+```
+
+or open `index.html?selfcheck` and read the browser console.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `index.html` | All the prose and markup |
+| `css/style.css` | Styles; light and dark |
+| `js/cx.js` | SHA-256, secp256k1, BIP-32 and toy-curve helpers. Not constant-time; never use with real keys |
+| `js/toys.js`, `js/primer.js` | The interactive figures and challenges |
+| `js/sha3.js` | [js-sha3](https://github.com/emn178/js-sha3) 0.9.3 by Chen, Yi-Cyuan, MIT licence |
+
+## Corrections
+
+Facts and standard statuses are as of December 2026. If something is wrong or out of date, please open an issue.

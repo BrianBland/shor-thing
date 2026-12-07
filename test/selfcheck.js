@@ -1,0 +1,97 @@
+/* In-page self-check. Open index.html?selfcheck and read the console: it plays every challenge and reports. */
+(async () => {
+  const $ = id => document.getElementById(id);
+  // with reduced motion every animation completes synchronously, so the whole check can run without waiting
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches, sleep = ms => still ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
+  const click = el => (typeof el === 'string' ? $(el) : el).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const set = (id, v) => { const e = $(id); if (e.type === 'checkbox') e.checked = v; else e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
+  const done = g => document.querySelector(`.game[data-game="${g}"]`).classList.contains('done');
+  const fail = []; const check = (name, ok, extra = '') => { if (!ok) fail.push(name); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${extra}`); };
+  const answerQuiz = host => host.querySelectorAll('.q').forEach(row => row.querySelectorAll('button[data-j]').forEach(b => { if (!b.disabled) click(b); }));
+  localStorage.removeItem('shor-thing:solved:v1');
+  document.querySelectorAll('details').forEach(d => d.open = true);
+
+  click('coStar'); for (let i = 0; i < 400 && !done('collide'); i++) { await sleep(50); if (i % 20 === 19) click('coRnd'); }
+  check('collide', done('collide'), $('coOut').textContent.slice(0, 90));
+
+  const target = window.ecTarget; let hit = 0;
+  for (let k = 1; k <= 78 && !done('ecland'); k++) { set('kk', k); hit = k; }
+  check('ecland', done('ecland') && window.CX.tmul(hit, [1, 28], 97).join() === target.join(), `k=${hit}`);
+
+  const sig = [...$('nrList').querySelectorAll('button')], rs = sig.map(b => b.textContent.match(/r = (\d+)/)[1]);
+  const dup = rs.findIndex((r, i) => rs.indexOf(r) !== i); click(sig[rs.indexOf(rs[dup])]); click($('nrList').querySelectorAll('button')[dup]);
+  check('nonce', done('nonce'), $('nrOut').textContent.slice(0, 80));
+
+  click(document.querySelector('[data-pub="c0"]')); await sleep(600);
+  check('hd: one key without xpub takes one address', !done('hd') && /1 of 5/.test($('hdOut').textContent), $('hdOut').textContent.slice(0, 40));
+  click('hdReset'); set('hdXpub', true); click(document.querySelector('[data-pub="c2"]')); await sleep(5000);
+  check('hd', done('hd') && /5 of 5/.test($('hdOut').textContent));
+  click('hdReset'); click(document.querySelector('[data-pub="m"]'));
+  check('hd: master pub is not attackable', /can't see/.test($('hdOut').textContent));
+
+  click('crack'); click('reuse'); check('brute force and nonce algebra', /Found k/.test($('crackOut').textContent) && /recovered/.test($('reuseOut').textContent));
+  click('stPlay'); check('stack', $('stOut').textContent.includes('Wallet') && $('stTable').rows.length === 10);
+
+  click('qbR'); click('qbH'); check('qubit: H gives 50/50', /\+0\.71.*\+0\.71/.test($('qbOut').textContent), $('qbOut').textContent.slice(0, 60));
+  click('qbH'); check('qubit: H twice returns to 0', /0: \+1\.00/.test($('qbOut').textContent));
+  click('qbH'); click('qbZ'); click('qbH'); check('qubit', done('qubit'));
+  set('qbN', 300); check('qcount', /10/.test($('qbNOut').textContent));
+
+  for (let i = 0; i < 40 && !done('period'); i++) { $('spR').value = window.SH.r; click('spGo'); if (!done('period')) click('shA'); }
+  check('period', done('period'), $('spOut').textContent.slice(0, 80));
+  for (let i = 0; i < 12; i++) click('shM'); check('shor measure', /Measured/.test($('shOut').textContent));
+  click('ecqGo'); check('shor on curve', /Measured/.test($('ecqOut').textContent));
+
+  for (let i = 0; i < 14; i++) click('grS'); check('grover', done('grover'));
+
+  for (let j = 0; j < 5; j++) { click($('ccWhat').querySelectorAll('button')[j]); await sleep(60); } click($('ccWhat').querySelectorAll('button')[0]);
+  click(document.querySelector('#ccSvg [data-k="latt"]')); check('classes dot', /Lattice/.test($('ccOut').textContent));
+  answerQuiz($('ccGame')); check('classes', done('classes'));
+  answerQuiz($('exQuiz')); check('exposed', done('exposed'));
+  set('moZ', 3); check('mosca exposed', /Exposed/.test($('moOut').textContent)); set('moZ', 20); check('mosca margin', /margin/.test($('moOut').textContent));
+  answerQuiz($('nmQuiz')); check('names', done('names'));
+
+  const LAT = window.LAT, walkTo = () => { /* read the ringed goal off the SVG and step there using basis coordinates */
+    const ring = document.querySelector('#lwSvg circle[stroke="var(--warn)"]'), goal = [+ring.getAttribute('cx'), -ring.getAttribute('cy')];
+    const B = $('lwMode').value === 'good' ? LAT.GB : LAT.BB, k = LAT.coords(B, goal).map(Math.round);
+    k.forEach((n, i) => { for (let s = 0; s < Math.abs(n); s++) click(document.querySelector(`[data-lw="${i},${Math.sign(n)}"]`)); });
+  };
+  walkTo(); check('walk: short basis reaches the goal', /There/.test($('lwOut').textContent), $('lwOut').textContent.slice(0, 40));
+  set('lwMode', 'bad'); walkTo(); check('walk', done('walk'), $('lwOut').textContent.slice(0, 60));
+
+  set('lweNoise', false); click('lweSolve'); const cleanOk = /recovered/.test($('lweOut').textContent);
+  set('lweNoise', true); for (let i = 0; i < 6 && !done('lwe'); i++) { click('lweSolve'); if (!done('lwe')) { click('lweNew'); } }
+  check('lwe', cleanOk && done('lwe'));
+
+  const edges = () => [...$('mdSvg').textContent.matchAll(/lowest (-?\d+), highest (-?\d+)/g)].flatMap(m => [+m[1], +m[2]]);
+  set('mdRej', false); await sleep(1100); const tx = edges();
+  $('mdGuess').value = (tx[0] + tx[1]) / 2; click('mdCheck'); check('mldsa', done('mldsa'), `edges ${tx.join(',')}`);
+  set('mdRej', true); await sleep(1100); const tr = edges();
+  check('mldsa: rejection hides the secret', tr.join() === '-15,15,-15,15', tr.join());
+
+  click('kmMany'); const wrong2 = +$('kmOut').textContent.match(/(\d+) read wrong/)[1];
+  set('kmNoise', 12); click('kmMany'); const wrong12 = +$('kmOut').textContent.match(/(\d+) read wrong/)[1];
+  check('mlkem: default noise decrypts, heavy noise fails', wrong2 === 0 && wrong12 > 0, `${wrong2} vs ${wrong12}`);
+  document.querySelectorAll('#kmP1 .q').forEach(r => click(r.querySelector('button'))); answerQuiz($('kmP2')); check('mlkem', done('mlkem'), $('kmGameOut').textContent.slice(0, 60));
+
+  click('fsign'); check('falcon sign valid', /valid|Valid|accept/i.test($('falOut').textContent), $('falOut').textContent.slice(-70));
+  click('leakGo'); await sleep(50); for (const b of $('leakPicks').querySelectorAll('button')) if (!done('leak')) click(b);
+  check('leak', done('leak'));
+
+  for (let i = 0; i < 12 && !done('lamport'); i++) { $('lm2').value = 'vote no ' + i; click('ls1'); click('ls2'); click('lfAuto'); }
+  check('lamport', done('lamport'), $('lfOut').textContent.slice(0, 70));
+  set('wd', 9); click('mkNext'); click('spxGo'); check('winternitz/merkle/sphincs render', $('wOut').textContent.length > 20 && /leaf/.test($('mkOut').textContent) && $('spxOut').textContent.length > 20);
+
+  $('pkGuess').value = 100; click('pkGo'); check('pack', done('pack') && /^17 fit/.test($('pkOut').textContent), $('pkOut').textContent.slice(0, 30));
+  set('tenc', true); set('tq', 14); click('tgo'); const early = done('stark'); set('tq', 15); click('tgo'); check('stark', !early && done('stark'));
+  click('trCheat'); click('friGo'); check('stark toys render', $('trOut').textContent.length > 10 && $('friOut').textContent.length > 10);
+
+  const games = document.querySelectorAll('.game').length, solved = document.querySelectorAll('.game.done').length;
+  check('every challenge solvable', games === solved && $('score').textContent === `${games} / ${games}`, $('score').textContent);
+  const empty = [...document.querySelectorAll('svg[id], [id$="Out"]')].filter(e => !e.innerHTML.trim()).map(e => e.id);
+  check('nothing left blank', empty.length === 0, empty.join(','));
+  const ids = [...document.querySelectorAll('[id]')].map(e => e.id), dupIds = ids.filter((x, i) => ids.indexOf(x) !== i);
+  const dangling = [...document.querySelectorAll('a[href^="#"]')].map(a => a.getAttribute('href').slice(1)).filter(h => !$(h));
+  check('ids unique, anchors resolve', !dupIds.length && !dangling.length, [...dupIds, ...dangling].join(','));
+  console.log(fail.length ? `SELFCHECK FAILED: ${fail.join(', ')}` : 'SELFCHECK PASSED');
+})().catch(e => console.log('SELFCHECK CRASHED ' + (e.stack || e)));

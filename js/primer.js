@@ -1,0 +1,707 @@
+/* Shor Thing: the toys and challenges added on top of js/toys.js. Depends on window.CX and the hooks toys.js exports. */
+{
+const $ = id => document.getElementById(id);
+const C = window.CX, LAT = window.LAT;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = n => Math.round(n).toLocaleString('en-US');
+const f2 = (x, d = 2) => Number(x).toFixed(d);
+const rnd = n => Math.floor(Math.random() * n);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const on = (id, ev, fn) => $(id).addEventListener(ev, fn);
+/* run fn(t) for t from 0 to 1 over ms; jumps to the end under reduced motion */
+function tween(ms, fn, done) {
+  if (reduced) { fn(1); if (done) done(); return; }
+  const t0 = performance.now();
+  (function step(now) { const t = Math.min(1, (now - t0) / ms); fn(t * t * (3 - 2 * t)); if (t < 1) requestAnimationFrame(step); else if (done) done(); })(t0);
+}
+const SYL = ['ba', 'ko', 'mi', 'ru', 'te', 'la', 'zo', 'ne', 'shi', 'qua', 'vex', 'dor', 'pim', 'gul', 'fen', 'tac', 'ob', 'yu'];
+const word = () => Array.from({ length: 2 + rnd(2) }, () => SYL[rnd(SYL.length)]).join('');
+
+/* ---------- challenge tracker ---------- */
+const KEY = 'shor-thing:solved:v1';
+const games = [...document.querySelectorAll('.game[data-game]')];
+let solved = new Set();
+try { solved = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) { /* private mode: progress just isn't saved */ }
+function paintScore() {
+  const n = games.filter(g => solved.has(g.dataset.game)).length;
+  $('score').textContent = `${n} / ${games.length}`; $('navScore').textContent = `${n} / ${games.length} challenges`;
+  $('scoreBar').style.width = `${n / games.length * 100}%`;
+  games.forEach(g => {
+    const d = solved.has(g.dataset.game); g.classList.toggle('done', d);
+    let tag = g.querySelector('.gdone'); if (!tag) { tag = document.createElement('span'); tag.className = 'gdone'; g.querySelector('.gh').append(tag); }
+    tag.textContent = d ? 'Solved' : 'Not solved yet';
+  });
+}
+function solve(id) {
+  if (solved.has(id)) return; solved.add(id);
+  try { localStorage.setItem(KEY, JSON.stringify([...solved])); } catch (e) { /* see above */ }
+  paintScore();
+}
+paintScore();
+
+/* multiple-choice rows; calls done() once every row has been answered correctly */
+function quiz(host, items, options, done) {
+  const state = items.map(() => false); let firstTry = 0, answered = 0;
+  host.innerHTML = items.map((it, i) => `<div class="q" data-i="${i}"><div>${it.q}</div><div class="a">${options.map((o, j) => `<button type="button" data-j="${j}">${o}</button>`).join('')}</div><div class="why" aria-live="polite"></div></div>`).join('');
+  host.addEventListener('click', e => {
+    const b = e.target.closest('button[data-j]'); if (!b) return;
+    const row = b.closest('.q'), i = +row.dataset.i, it = items[i], ok = +b.dataset.j === it.a;
+    if (!row.dataset.tried) { row.dataset.tried = 1; answered++; if (ok) firstTry++; }
+    row.querySelectorAll('button').forEach(x => x.classList.remove('no'));
+    b.classList.add(ok ? 'ok' : 'no');
+    row.querySelector('.why').innerHTML = ok ? it.why : (it.hint || 'Not that one. Try again.');
+    if (ok) { state[i] = true; row.querySelectorAll('button').forEach(x => x.disabled = x !== b); }
+    if (state.every(Boolean)) done(firstTry, items.length);
+  });
+}
+
+/* ---------- hash avalanche ---------- */
+(function avalanche() {
+  let prev = null;
+  const bitsOf = s => { const h = C.sha256(s), o = []; for (const b of h) for (let i = 7; i >= 0; i--) o.push((b >> i) & 1); return o; };
+  function draw() {
+    const s = $('avIn').value, b = bitsOf(s); let fl = 0;
+    $('avBits').innerHTML = b.map((v, i) => { const f = prev && prev[i] !== v; if (f) fl++; return `<div class="${v ? 'on' : ''}${f ? ' fl' : ''}"></div>`; }).join('');
+    $('avHex').textContent = C.sha256hex(s);
+    $('avOut').innerHTML = prev ? `<b>${fl}</b> of 256 bits flipped (${f2(fl / 2.56, 0)}%). A good hash flips about half, whichever character you change.` : 'Change one character and watch.';
+    prev = b;
+  }
+  on('avIn', 'input', draw); draw();
+})();
+
+/* ---------- collision board ---------- */
+(function collide() {
+  let cells, star, throws, firstCol, starAt, timer;
+  const hv = s => C.sha256(s)[0];
+  function reset() { clearInterval(timer); cells = new Array(256).fill(null); star = rnd(256); throws = 0; firstCol = null; starAt = 0; draw(); }
+  function draw(last) {
+    $('coBoard').innerHTML = cells.map((w, i) => `<div class="${w ? 'hit' : ''}${i === star ? ' star' : ''}${firstCol && firstCol.i === i ? ' col' : ''}" title="hash ${i}${w ? ': ' + esc(w) : ''}">${i === star ? '★' : ''}</div>`).join('');
+    let t = throws ? `Throws: <b>${throws}</b>.` : 'Nothing thrown yet.';
+    if (last !== undefined) t += ` "${esc(last)}" hashes to ${hv(last)}.`;
+    if (firstCol) t += `<br><span class="chip r">Collision</span> "${esc(firstCol.a)}" and "${esc(firstCol.b)}" both hash to ${firstCol.i}, after <b>${firstCol.n}</b> throws. With 256 squares the typical number is about 20, which is roughly √256 × 1.25.`;
+    if (starAt) t += `<br><span class="chip w">★ hit</span> after <b>${starAt}</b> throws. The typical number is 256: one square in 256, no shortcut.`;
+    else if (firstCol) t += `<br>Now hit ★. It takes a lot longer.`;
+    if (firstCol && starAt) t += `<br><span class="small mute">Scale it up: a 256-bit hash has 2²⁵⁶ squares, so a preimage takes about 2²⁵⁶ tries and a collision about 2¹²⁸.</span>`;
+    $('coOut').innerHTML = t;
+    if (firstCol && starAt) solve('collide');
+  }
+  function toss(w) {
+    const i = hv(w); throws++;
+    if (cells[i] !== null && cells[i] !== w && !firstCol) firstCol = { i, a: cells[i], b: w, n: throws };
+    if (cells[i] === null) cells[i] = w;
+    if (i === star && !starAt) starAt = throws;
+  }
+  on('coIn', 'keydown', e => { if (e.key !== 'Enter') return; const w = $('coIn').value.trim(); if (!w) return; toss(w); $('coIn').value = ''; draw(w); });
+  on('coRnd', 'click', () => { let w; for (let i = 0; i < 5; i++) toss(w = word() + rnd(1000)); draw(w); });
+  on('coStar', 'click', () => {
+    clearInterval(timer); if (starAt) return;
+    const batch = () => { let w; for (let i = 0; i < 6 && !starAt; i++) toss(w = word() + rnd(100000)); draw(w); if (starAt) clearInterval(timer); };
+    if (reduced) { while (!starAt) toss(word() + rnd(100000)); draw(); } else timer = setInterval(batch, 40);
+  });
+  on('coReset', 'click', reset); reset();
+})();
+
+/* ---------- elliptic curve: land on the target ---------- */
+(function ecland() {
+  const G = [1, 28]; let target = 0, tried;
+  function fresh() { do target = 1 + rnd(78); while (target === +$('kk').value); tried = new Set(); window.ecTarget = C.tmul(target, G, 97); window.drawFF(); $('elOut').innerHTML = `Target public key: <b>(${window.ecTarget[0]}, ${window.ecTarget[1]})</b>.`; }
+  on('kk', 'input', () => {
+    if (!target) return; const k = +$('kk').value; tried.add(k);
+    if (k === target) {
+      $('elOut').innerHTML = `<span class="chip s">Found it</span> k = <b>${k}</b>, after trying ${tried.size} of 78 positions. On secp256k1 there are about 10⁷⁷ positions to try.`;
+      target = 0; window.ecTarget = null; window.drawFF(); solve('ecland');
+    } else $('elOut').innerHTML = `Target public key: <b>(${window.ecTarget[0]}, ${window.ecTarget[1]})</b>. Positions tried: ${tried.size}.`;
+  });
+  on('elNew', 'click', fresh); fresh();
+})();
+
+/* ---------- ECDSA: spot the reused nonce ---------- */
+(function nonce() {
+  const N = 79, P = 97, G = [1, 28], m = a => ((a % N) + N) % N, inv = a => C.tinv(m(a), N);
+  const z = s => Number(C.b2n(C.sha256(s)) % BigInt(N));
+  const MSGS = ['pay alice 1', 'pay bob 2', 'pay carol 5', 'swap 3 ETH', 'mint badge'];
+  let sigs, d, picked;
+  function make() {
+    for (;;) {
+      d = 2 + rnd(76);
+      const ks = []; const rs = new Set();
+      while (ks.length < 4) { const k = 1 + rnd(78), r = C.tmul(k, G, P)[0] % N; if (!r || rs.has(r)) continue; rs.add(r); ks.push(k); }
+      const order = [0, 1, 2, 3, rnd(4)].sort(() => Math.random() - .5);       // one nonce appears twice
+      sigs = order.map((ki, i) => { const k = ks[ki], r = C.tmul(k, G, P)[0] % N, zz = z(MSGS[i]); return { msg: MSGS[i], z: zz, r, s: m(inv(k) * (zz + r * d)), k }; });
+      const dup = sigs.filter(a => sigs.filter(b => b.r === a.r).length === 2);
+      if (sigs.every(s => s.s) && dup.length === 2 && dup[0].s !== dup[1].s) break;
+    }
+    picked = []; draw();
+  }
+  function draw() {
+    $('nrList').innerHTML = sigs.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${picked.includes(i)}">"${s.msg}"<br><span class="mono">r = ${s.r}, s = ${s.s}</span></button>`).join('');
+  }
+  on('nrList', 'click', e => {
+    const b = e.target.closest('[data-i]'); if (!b) return; const i = +b.dataset.i;
+    picked = picked.includes(i) ? picked.filter(x => x !== i) : [...picked, i].slice(-2); draw();
+    if (picked.length < 2) { $('nrOut').textContent = 'Pick one more.'; return; }
+    const [a, b2] = picked.map(i => sigs[i]);
+    if (a.r !== b2.r) { $('nrOut').innerHTML = `Those have different <i>r</i> values (${a.r} and ${b2.r}), so they used different nonces. Remember r comes from nonce·G alone.`; return; }
+    const k = m((a.z - b2.z) * inv(a.s - b2.s)), key = m((a.s * k - a.z) * inv(a.r));
+    $('nrOut').innerHTML = `Both have r = ${a.r}, so both used the same nonce.<br>Message hashes: z₁ = ${a.z}, z₂ = ${b2.z}.<br>nonce = (z₁ − z₂) / (s₁ − s₂) mod 79 = <b>${k}</b><br>private key = (s₁ · nonce − z₁) / r mod 79 = <b>${key}</b> ${key === d ? '<span class="chip r">key recovered</span>' : ''}<br><span class="small mute">Two signatures and four lines of arithmetic. No quantum computer needed. <button type="button" class="ghost small" id="nrAgain">Another wallet</button></span>`;
+    if (key === d) solve('nonce');
+    on('nrAgain', 'click', () => { $('nrOut').textContent = ''; make(); });
+  });
+  make();
+})();
+
+/* ---------- HD wallet as a graph ---------- */
+(function hd() {
+  const svg = $('hdSvg'), W = 62, H = 30, GAP = 14;
+  const cx = i => 98 + 176 * i;
+  const N = { m: { x: 450, y: 150, label: 'm · master key' }, acct: { x: 450, y: 220, label: "m/44'/60'/0' · account" }, chain: { x: 450, y: 290, label: '…/0 · receiving chain' } };
+  for (let i = 0; i < 5; i++) N['c' + i] = { x: cx(i), y: 352, child: i };
+  let sent, xpub, shor, priv, crossed, busy;
+  const visible = id => N[id].child !== undefined ? (xpub || sent.has(N[id].child)) : id !== 'm' && xpub;
+  function reset() { sent = new Set([0, 2]); xpub = $('hdXpub').checked = false; shor = null; priv = new Set(); crossed = new Set(); busy = false; draw(); say(); }
+  function edge(x1, y1, x2, y2, col, id, label, lx, ly) {
+    const hot = crossed.has(id);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot ? 'var(--risk)' : col}" stroke-width="${hot ? 4 : 2.2}" ${hot ? 'stroke-dasharray="7 4"' : ''} marker-end="url(#hd${hot ? 'r' : col === 'var(--safe)' ? 's' : col === 'var(--warn)' ? 'w' : 'r'})"/>` +
+      (label ? `<text x="${lx}" y="${ly}" font-size="12.5" fill="var(--mute)">${label}</text>` : '');
+  }
+  function pair(id) {
+    const n = N[id], x0 = n.x - W - GAP / 2, x1 = n.x + GAP / 2, y = n.y, pk = priv.has(id), vis = visible(id), can = vis && !shor && !pk;
+    return `<g class="hdn"><rect x="${x0}" y="${y}" width="${W}" height="${H}" rx="6" fill="${pk ? 'var(--risk)' : 'var(--bg)'}" stroke="${pk ? 'var(--risk)' : 'var(--line)'}" stroke-width="2"/><text x="${x0 + W / 2}" y="${y + 20}" text-anchor="middle" font-size="13" style="fill:${pk ? '#fff' : 'var(--mute)'}">priv</text></g>` +
+      `<line x1="${x0 + W}" y1="${y + H / 2}" x2="${x1 - 1}" y2="${y + H / 2}" stroke="var(--risk)" stroke-width="2.2" marker-end="url(#hdr)"/>` +
+      `<g class="hdn ${can ? 'click' : ''}" data-pub="${id}" ${can ? 'tabindex="0" role="button"' : ''} aria-label="Public key of ${id}${vis ? ', visible' : ', hidden'}"><rect x="${x1}" y="${y}" width="${W}" height="${H}" rx="6" fill="${pk ? 'var(--risk)' : vis ? 'color-mix(in srgb,var(--warn) 22%,var(--bg))' : 'var(--bg)'}" stroke="${pk ? 'var(--risk)' : vis ? 'var(--warn)' : 'var(--line)'}" stroke-width="${vis ? 2.6 : 2}" ${vis ? '' : 'stroke-dasharray="4 3"'}/><text x="${x1 + W / 2}" y="${y + 20}" text-anchor="middle" font-size="13" font-weight="${vis ? 700 : 400}" style="fill:${pk ? '#fff' : vis ? 'var(--ink)' : 'var(--mute)'}">pub</text></g>` +
+      (n.label ? `<text x="${x0 - 10}" y="${y + 20}" text-anchor="end" font-size="13.5">${n.label}</text>` : '');
+  }
+  function draw() {
+    const S = 'var(--safe)', Wn = 'var(--warn)';
+    let o = LAT.arrowDefs('hds', S) + LAT.arrowDefs('hdw', Wn) + LAT.arrowDefs('hdr', 'var(--risk)');
+    const box = (x, y, w, t) => `<rect x="${x - w / 2}" y="${y}" width="${w}" height="${H}" rx="6" fill="var(--bg)" stroke="var(--line)" stroke-width="2"/><text x="${x}" y="${y + 20}" text-anchor="middle" font-size="13.5">${t}</text>`;
+    o += box(450, 14, 250, 'Seed phrase (12 words)') + box(450, 82, 250, 'Seed (64 bytes)');
+    o += edge(450, 44, 450, 80, S, 'e0', 'PBKDF2, 2,048 rounds of hashing', 462, 67);
+    o += edge(450, 112, 450, 148, S, 'e1', 'HMAC-SHA512', 462, 135);
+    o += edge(450, 180, 450, 218, S, 'e2', 'three hardened steps', 462, 204);
+    o += edge(450, 250, 450, 288, Wn, 'acct>chain', 'normal step', 462, 274);
+    for (let i = 0; i < 5; i++) o += edge(450 + (i - 2) * 22, 320, cx(i), 350, Wn, 'chain>c' + i, i === 4 ? 'normal steps' : '', 700, 334);
+    ['m', 'acct', 'chain', 'c0', 'c1', 'c2', 'c3', 'c4'].forEach(id => o += pair(id));
+    for (let i = 0; i < 5; i++) {
+      const taken = priv.has('c' + i), x = cx(i);
+      o += `<line x1="${x + GAP / 2 + W / 2}" y1="382" x2="${x + 8}" y2="396" stroke="${S}" stroke-width="2.2" marker-end="url(#hds)"/>`;
+      o += `<g class="hdn click" data-addr="${i}" tabindex="0" role="button" aria-label="Address ${i}, ${sent.has(i) ? 'has sent a transaction' : 'never sent'}"><rect x="${x - 76}" y="398" width="152" height="28" rx="6" fill="${taken ? 'var(--risk)' : 'var(--bg)'}" stroke="${taken ? 'var(--risk)' : 'var(--line)'}" stroke-width="2"/><text x="${x}" y="417" text-anchor="middle" font-size="12.5" style="fill:${taken ? '#fff' : 'var(--ink)'}">address ${i} · ${taken ? 'taken' : sent.has(i) ? 'has sent a tx' : 'never sent'}</text></g>`;
+    }
+    if (xpub) o += `<text x="${450 + W + GAP / 2 + 10}" y="240" font-size="12.5" font-weight="700" style="fill:var(--warn)">xpub shared: this pub + its chain code</text>`;
+    svg.innerHTML = o;
+  }
+  function say(extra) {
+    const taken = [0, 1, 2, 3, 4].filter(i => priv.has('c' + i)).length;
+    let t = shor ? `<b>${taken} of 5</b> addresses taken with one run of Shor. ` : `Public keys the attacker can see are outlined in amber: <b>${Object.keys(N).filter(visible).length}</b> right now. Click one to run Shor on it. `;
+    $('hdOut').innerHTML = t + (extra || '');
+  }
+  function attack(id) {
+    if (busy) return;
+    if (!visible(id)) { say(`<br>The attacker can't see that public key. ${id === 'm' ? 'The master public key is never published, and every step below it is hardened.' : 'Only its hash (the address) is on chain.'}`); return; }
+    if (shor) { say('<br>You have used your one run. Reset to try a different key.'); return; }
+    shor = id; busy = true;
+    const steps = [[id, null]];
+    if (xpub) {                                     // with the chain codes, private keys move both up and down the normal steps
+      const have = new Set([id]), add = (n, e) => { if (!have.has(n)) { have.add(n); steps.push([n, e]); } };
+      for (let pass = 0; pass < 4; pass++) {
+        for (let i = 0; i < 5; i++) if (have.has('c' + i)) add('chain', 'chain>c' + i);
+        if (have.has('chain')) add('acct', 'acct>chain');
+        if (have.has('acct')) add('chain', 'acct>chain');
+        if (have.has('chain')) for (let i = 0; i < 5; i++) add('c' + i, 'chain>c' + i);
+      }
+    }
+    let k = 0;
+    const next = () => {
+      const [n, e] = steps[k++]; priv.add(n); if (e) crossed.add(e); draw();
+      if (k < steps.length) { reduced ? next() : setTimeout(next, 380); return; }
+      busy = false;
+      const all = [0, 1, 2, 3, 4].every(i => priv.has('c' + i));
+      say(all
+        ? `<br>Shor gave one private key. The xpub gave the chain codes, so the attacker subtracted their way <i>up</i> the amber arrows to the account key, then derived every child back <i>down</i>. That is ordinary arithmetic, with no further quantum work. The account key controls every address this account will ever have. <span class="chip r">all taken</span><br><span class="small mute">The three hardened steps above still hold: the master key and the seed are safe.</span>`
+        : `<br>Shor gave that one private key and nothing else. Without the chain codes the attacker can't move along the amber arrows, so the other addresses are untouched. Reset, tick the xpub box, and try again.`);
+      if (all) solve('hd');
+    };
+    next();
+  }
+  function click(e) {
+    const p = e.target.closest('[data-pub]'), a = e.target.closest('[data-addr]');
+    if (p) attack(p.dataset.pub);
+    else if (a && !shor) { const i = +a.dataset.addr; sent.has(i) ? sent.delete(i) : sent.add(i); draw(); say(); }
+  }
+  svg.addEventListener('click', click);
+  svg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); click(e); } });
+  on('hdXpub', 'input', () => { if (shor) { $('hdXpub').checked = xpub; return; } xpub = $('hdXpub').checked; draw(); say(); });
+  on('hdReset', 'click', reset); reset();
+})();
+
+/* ---------- where the cryptography sits in a rollup ---------- */
+(function stack() {
+  const R = 'r', S = 's', Wn = 'w';
+  const ST = [
+    ['Wallet', R, 'ECDSA', 'Signs the transaction with ECDSA on secp256k1, or with a passkey on P-256.', 'With the public key, an attacker computes the private key and signs as the user.'],
+    ['RPC connection', Wn, 'TLS', 'TLS: an elliptic-curve key exchange (often already hybrid with ML-KEM), and certificates signed with ECDSA or RSA.', 'Recorded traffic can be decrypted later if the exchange was not hybrid. Forging a certificate needs the quantum computer at connection time.'],
+    ['Sequencer', R, 'ecrecover', 'Recovers the sender from each signature (ecrecover) and checks the nonce and balance.', 'It cannot tell a forged signature from a real one.'],
+    ['Execution', R, 'precompiles', 'Contracts call built-in curve operations: ecrecover, P256VERIFY, BN254 pairings for SNARK verifiers, BLS12-381.', 'Every permit, multisig and on-chain proof verifier that uses them inherits the weakness.'],
+    ['Block gossip', R, 'secp256k1', 'The sequencer signs each new block with a secp256k1 key. Nodes identify each other with secp256k1 keys and encrypt sessions with an elliptic-curve key exchange.', 'A forged sequencer signature lets an attacker feed nodes fake unsafe blocks until L1 data corrects them.'],
+    ['State', S, 'Keccak', 'Accounts and storage are committed in a Merkle tree built with Keccak-256.', 'Nothing useful. Grover only halves the effective bits of a 256-bit hash.'],
+    ['Batch to L1', R, 'ECDSA + KZG', 'The batcher posts data to Ethereum in an ECDSA-signed transaction; blob data is committed with KZG, which is built on pairings.', 'Forge batcher transactions, or open a blob commitment to different data.'],
+    ['Proofs', R, 'SNARK, TEE', 'Validity proofs are usually wrapped in a pairing-based SNARK for cheap checking on L1; TEE attestations are signed with elliptic-curve keys.', 'Forge a proof or an attestation of a state that never happened.'],
+    ['Ethereum L1', R, 'BLS', 'Validators sign with BLS; bridge and upgrade contracts are controlled by ECDSA multisigs.', 'Outside the rollup\'s control: it follows Ethereum\'s own migration.'],
+  ];
+  const chip = { r: ['r', 'Shor breaks it'], s: ['s', 'Holds'], w: ['w', 'Partly protected'] };
+  let sel = 0, timer;
+  function draw() {
+    $('stStops').innerHTML = ST.map((s, i) => `<button type="button" class="${s[1]}" data-i="${i}" aria-pressed="${i === sel}">${i + 1}. ${s[0]}<small>${s[2]}</small></button>`).join('');
+    const s = ST[sel];
+    $('stOut').innerHTML = `<b class="bh">${s[0]}</b> <span class="chip ${chip[s[1]][0]}">${chip[s[1]][1]}</span><p><b>Today:</b> ${s[3]}</p><p style="margin-bottom:0"><b>With a quantum computer:</b> ${s[4]}</p>`;
+  }
+  on('stStops', 'click', e => { const b = e.target.closest('[data-i]'); if (b) { clearInterval(timer); sel = +b.dataset.i; draw(); } });
+  on('stPlay', 'click', () => { clearInterval(timer); sel = 0; draw(); if (reduced) return; timer = setInterval(() => { if (sel === ST.length - 1) return clearInterval(timer); sel++; draw(); }, 1700); });
+  $('stTable').innerHTML = '<thead><tr><th>Stop</th><th>Cryptography today</th><th>With a quantum computer</th><th>Status</th></tr></thead><tbody>' +
+    ST.map(s => `<tr><td>${s[0]}</td><td>${s[3]}</td><td>${s[4]}</td><td><span class="chip ${chip[s[1]][0]}">${chip[s[1]][1]}</span></td></tr>`).join('') + '</tbody>';
+  draw();
+})();
+
+/* ---------- one qubit on a dial ---------- */
+(function qubit() {
+  const svg = $('qbSvg'), CX = 150, CY = 160, R = 110;
+  let th = 0, clean = true, hist = [], anim = 0;
+  const amp = t => [Math.cos(t), Math.sin(t)];
+  function draw(t = th) {
+    const [a, b] = amp(t), x = CX + R * a, y = CY - R * b, p0 = a * a, p1 = b * b;
+    let o = LAT.arrowDefs('qba', 'var(--acc)');
+    o += `<circle cx="${CX}" cy="${CY}" r="${R}" fill="none" stroke="var(--line)" stroke-width="2"/><line x1="${CX - R - 14}" y1="${CY}" x2="${CX + R + 14}" y2="${CY}" stroke="var(--line)"/><line x1="${CX}" y1="${CY - R - 14}" x2="${CX}" y2="${CY + R + 14}" stroke="var(--line)"/>`;
+    const hx = Math.cos(Math.PI / 8) * (R + 18), hy = Math.sin(Math.PI / 8) * (R + 18);
+    o += `<line x1="${CX - hx}" y1="${CY + hy}" x2="${CX + hx}" y2="${CY - hy}" stroke="var(--mute)" stroke-dasharray="5 5"/><text x="${CX + hx - 4}" y="${CY - hy - 6}" font-size="12" fill="var(--mute)" text-anchor="end">H mirror</text>`;
+    o += `<text x="${CX + R + 6}" y="${CY + 18}" font-size="14" font-weight="700">0</text><text x="${CX + 8}" y="${CY - R - 4}" font-size="14" font-weight="700">1</text>`;
+    o += `<line x1="${x}" y1="${y}" x2="${x}" y2="${CY}" stroke="var(--mute)" stroke-dasharray="3 3"/><line x1="${x}" y1="${y}" x2="${CX}" y2="${y}" stroke="var(--mute)" stroke-dasharray="3 3"/>`;
+    o += `<line x1="${CX}" y1="${CY}" x2="${x}" y2="${y}" stroke="var(--acc)" stroke-width="4" marker-end="url(#qba)"/>`;
+    const bar = (yy, p, lbl) => `<text x="300" y="${yy - 6}" font-size="13">chance of ${lbl}</text><rect x="300" y="${yy}" width="100" height="16" rx="3" fill="var(--panel)" stroke="var(--line)"/><rect x="300" y="${yy}" width="${100 * p}" height="16" rx="3" fill="var(--acc)"/><text x="400" y="${yy + 32}" font-size="13" text-anchor="end" font-weight="700">${f2(p * 100, 0)}%</text>`;
+    svg.innerHTML = o + bar(96, p0, '0') + bar(176, p1, '1');
+  }
+  function say(msg) {
+    const [a, b] = amp(th), s = v => (v >= 0 ? '+' : '−') + f2(Math.abs(v));
+    $('qbOut').innerHTML = `Amplitude for 0: <b>${s(a)}</b>. Amplitude for 1: <b>${s(b)}</b>.${msg ? '<br>' + msg : ''}`;
+    $('qbHist').textContent = hist.length ? 'Measured so far: ' + hist.slice(-24).join(' ') : '';
+    const won = clean && Math.abs(b) > 0.999;
+    $('qbGame').innerHTML = won ? '<span class="chip s">Done</span> H, Z, H. The first H split the arrow into equal parts of 0 and 1. Z flipped the sign of the 1 part. The second H then added the two routes to 1 and subtracted the two routes to 0. No ordinary coin can do that: flipping a fair coin again never makes it certain.'
+      : clean ? 'Three gates will do it.' : 'You measured, so the arrow snapped to an answer. Reset and try without measuring.';
+    if (won) solve('qubit');
+  }
+  function go(to, msg) { const from = th, id = ++anim; th = to; tween(450, t => { if (id === anim) draw(from + (to - from) * t); }, () => { if (id === anim) { th = Math.atan2(Math.sin(to), Math.cos(to)); draw(); } }); say(msg); }
+  on('qbH', 'click', () => go(Math.PI / 4 - th, 'H mirrored the arrow across the dashed line.'));
+  on('qbZ', 'click', () => go(-th, 'Z flipped the sign of the 1-amplitude. The odds did not change.'));
+  on('qbM', 'click', () => { const [a] = amp(th), r = Math.random() < a * a ? 0 : 1; hist.push(r); clean = false; go(r ? Math.PI / 2 : 0, `Measured <b>${r}</b>. The arrow now points at ${r}, and whatever it was before is gone.`); });
+  on('qbR', 'click', () => { clean = true; hist = []; go(0, 'Reset.'); });
+  draw(); say();
+})();
+
+/* ---------- how many amplitudes ---------- */
+(function qcount() {
+  function draw() {
+    const n = +$('qbN').value, bytes = 2 ** n * 16; $('qbNv').textContent = n;
+    const U = ['bytes', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']; let u = Math.min(8, Math.floor(Math.log2(bytes) / 10));
+    const size = n <= 86 ? `${f2(bytes / 2 ** (10 * u), bytes / 2 ** (10 * u) < 10 ? 1 : 0)} ${U[u]}` : `about 10<sup>${Math.round(Math.log10(bytes))}</sup> bytes`;
+    const cmp = n <= 30 ? 'A laptop can hold that.' : n <= 40 ? 'That needs a large server or a cluster.' : n <= 49 ? 'That is the territory of the largest supercomputers.' : n <= 73 ? 'No computer ever built has that much memory.' : n <= 265 ? 'That is more than all the data storage on Earth.' : 'That is more numbers than there are atoms in the observable universe.';
+    $('qbNOut').innerHTML = `${n} qubit${n > 1 ? 's' : ''} → ${n <= 40 ? '<b>' + nf(2 ** n) + '</b>' : 'about <b>10<sup>' + Math.round(n * Math.log10(2)) + '</sup></b>'} amplitudes. Writing them down takes ${size}. ${cmp}<br><span class="small mute">Shor's algorithm on secp256k1 needs about 1,200 error-corrected qubits.</span>`;
+  }
+  on('qbN', 'input', draw); draw();
+})();
+
+/* ---------- Shor: count the period ---------- */
+(function period() {
+  const gcd = (a, b) => { while (b) [a, b] = [b, a % b]; return a; }, powm = (a, e, n) => { let r = 1; for (let i = 0; i < e; i++) r = r * a % n; return r; };
+  on('spGo', 'click', () => {
+    const { N, a, r } = window.SH, g = +$('spR').value;
+    if (g !== r) { $('spOut').innerHTML = `Not quite. ${a}<sup>${g || '?'}</sup> mod ${N} = ${g > 0 ? powm(a, g, N) : '?'}; the period is the first power that gives 1. Count the bars in the shaded band.`; return; }
+    let o = `Right: r = <b>${r}</b>, because ${a}<sup>${r}</sup> mod ${N} = 1.<br>`;
+    if (r % 2) { $('spOut').innerHTML = o + 'This r is odd, so this value of a can\'t split N. That happens. Press <b>New a</b> and count again.'; return; }
+    const y = powm(a, r / 2, N);
+    if (y === N - 1) { $('spOut').innerHTML = o + `Here a<sup>r/2</sup> is −1 on this clock, which is the other unlucky case. Press <b>New a</b> and count again.`; return; }
+    const p = gcd(y - 1, N);
+    $('spOut').innerHTML = o + `Halve it: ${a}<sup>${r / 2}</sup> mod ${N} = ${y}. Then gcd(${y} − 1, ${N}) = <b>${p}</b> and gcd(${y} + 1, ${N}) = <b>${gcd(y + 1, N)}</b>. <span class="chip r">${N} = ${p} × ${N / p}</span><br><span class="small mute">You just did everything in Shor's algorithm except find r. For a 2,048-bit N the period has about 600 digits, and counting bars would take longer than the age of the universe. The quantum Fourier transform finds it in hours.</span>`;
+    solve('period');
+  });
+})();
+
+/* ---------- Grover: stop at the right moment ---------- */
+(function grover() {
+  let hi = false;
+  const check = () => {
+    const G = window.GRget(), p = G.amp[G.m] ** 2;
+    if (G.it === 0 && !G.half) hi = false;
+    if (p > .95) hi = true;
+    const lo = hi && p < .5;
+    $('grGame').innerHTML = lo ? '<span class="chip s">Done</span> The amplitudes rotate. Past the peak, each round moves amplitude away from the marked item. A real run has to know how many rounds to use before it starts, because looking at the state to check would collapse it.'
+      : hi ? `Peak reached at ${G.it} round${G.it === 1 ? '' : 's'}. Now keep going and watch it fall.` : `Chance now: ${f2(p * 100, 0)}%. Press Full step.`;
+    if (lo) solve('grover');
+  };
+  ['grO', 'grD', 'grS', 'grR'].forEach(id => on(id, 'click', check)); on('grN', 'input', check); on('grSvg', 'click', check); check();
+})();
+
+/* ---------- complexity classes ---------- */
+(function classes() {
+  const svg = $('ccSvg');
+  /* ellipses are [cx, cy, rx, ry]; dots are [x, y, label side: r(ight) or b(elow)] */
+  const BASE = { NP: [285, 196, 265, 170], BQP: [370, 302, 255, 78], P: [210, 302, 88, 46] };
+  const DOTS = {
+    mult: ['Multiplying, sorting', 'Ordinary computers do these quickly, so they are in P, and therefore in BQP and NP as well.'],
+    fact: ['Factoring', 'Easy to check (multiply the factors), so it is in NP. Shor puts it in BQP. No fast classical method is known after centuries of trying, so it is believed to sit outside P. RSA relies on that.'],
+    ecdl: ['Discrete log (curves)', 'Finding k from k·G on an elliptic curve. Same position as factoring: in NP, in BQP because of Shor, believed outside P. Every key on today\'s chains relies on it.'],
+    latt: ['Lattice problems (LWE, SIS)', 'In NP. No quantum algorithm is known that does much better than classical ones, so they are drawn outside BQP. That is a belief backed by decades of failed attempts. It is not a theorem.'],
+    hash: ['Inverting a hash', 'In NP, since a guessed input is easy to check. Only Grover\'s square-root speed-up applies, so it stays outside BQP.'],
+    sat: ['Scheduling, routing puzzles', 'The NP-complete problems: the hardest in NP. If one of them is easy, all of NP is. Quantum computers are not believed to solve them quickly.'],
+    sim: ['Quantum simulation', 'Simulating quantum physics is what quantum computers were first proposed for. It is in BQP, and it may not even be in NP: there might be no short proof that an answer is right.'],
+  };
+  const POS = { mult: [212, 296, 'b'], fact: [320, 270, 'r'], ecdl: [320, 304, 'r'], latt: [300, 170, 'r'], hash: [130, 170, 'r'], sat: [190, 82, 'r'], sim: [558, 296, 'b'] };
+  const SC = [
+    ['Mainstream belief', {}, {}, 'Quantum computers solve some problems that ordinary ones can\'t (the part of BQP outside P), including the two that today\'s public-key cryptography rests on. They don\'t solve everything in NP. Post-quantum schemes are built from problems in the part of NP that is believed to be outside BQP.'],
+    ['What if P = BQP?', { P: [285, 300, 165, 60], BQP: [285, 300, 165, 60] }, { fact: [200, 284, 'r'], sim: [330, 284, 'r'], mult: [285, 304, 'b'], ecdl: [196, 344, 'r'] }, '<b>Quantum computers would give no real speed-up.</b> That sounds reassuring and isn\'t: factoring and elliptic-curve discrete log are in BQP, so they would be in P. Ordinary laptops could then break RSA and every elliptic-curve key, with no quantum hardware needed. Lattice and hash-based schemes would be unaffected by this alone. Most researchers consider it unlikely, but nothing rules it out, because nobody has proved that factoring is hard for ordinary computers.'],
+    ['What if lattices fall?', {}, { latt: [330, 242, 'r'] }, '<b>Someone finds a fast quantum algorithm for LWE.</b> ML-DSA, ML-KEM and FN-DSA all break together, because they rest on closely related problems. SLH-DSA is untouched, since it needs only a hash function. That is why NIST standardized a hash-based signature as well, and picked a code-based key exchange (HQC) as a second option. A claimed algorithm of this kind appeared in 2024 and was withdrawn within days when a flaw was found.'],
+    ['What if NP ⊆ BQP?', { BQP: [305, 200, 300, 195] }, {}, '<b>Quantum computers could solve everything that is easy to check.</b> Recovering any key from its public key is such a problem, and so is inverting any hash. No public-key scheme of any kind would survive, post-quantum ones included. The evidence is against this: for plain search with no structure, Grover\'s square root is provably the best a quantum computer can do.'],
+    ['What if P = NP?', { P: [285, 196, 257, 163], BQP: [305, 200, 300, 195] }, {}, '<b>Finding answers would be as easy as checking them, on any computer.</b> All cryptography that depends on a hard problem would be gone, with or without quantum computers. Almost no one expects this, and it is the most famous open problem in computer science.'],
+  ];
+  const xy = d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.slice(0, 2)])), side = d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v[2]]));
+  let cur = { e: JSON.parse(JSON.stringify(BASE)), d: xy(POS) }, POS_SIDE = side(POS), sel = 0, dot = null, anim = 0;
+  function draw() {
+    const el = (k, col, dash) => `<ellipse cx="${cur.e[k][0]}" cy="${cur.e[k][1]}" rx="${cur.e[k][2]}" ry="${cur.e[k][3]}" fill="${col}" fill-opacity=".1" stroke="${col}" stroke-width="2.5" ${dash ? 'stroke-dasharray="7 5"' : ''}/>`;
+    const cap = (x, y, t, col, anchor = 'start', size = 15) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="700" text-anchor="${anchor}" style="fill:${col}">${t}</text>`;
+    const { NP, BQP, P } = cur.e;
+    let o = el('NP', 'var(--mute)') + cap(NP[0] - NP[2] + 76, NP[1] - NP[3] + 86, 'NP: quick to check', 'var(--mute)');
+    o += `<ellipse cx="285" cy="70" rx="150" ry="30" fill="none" stroke="var(--mute)" stroke-dasharray="3 4"/><text x="285" y="59" font-size="12.5" text-anchor="middle" fill="var(--mute)">NP-complete: the hardest of these</text>`;
+    o += el('BQP', 'var(--risk)', 1) + cap(BQP[0], BQP[1] + BQP[3] + 18, 'BQP: quick on a quantum computer', 'var(--risk)', 'middle');
+    o += el('P', 'var(--safe)') + cap(P[0] - P[2] + 14, P[1] + 6, 'P', 'var(--safe)', 'start', 17);
+    Object.keys(DOTS).forEach(k => {
+      const [x, y] = cur.d[k], below = POS_SIDE[k] === 'b', bold = dot === k;
+      o += `<g class="dot" data-k="${k}" tabindex="0" role="button" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${bold ? 9 : 6.5}" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/><text x="${below ? x : x + 11}" y="${below ? y + 21 : y + 5}" font-size="14" text-anchor="${below ? 'middle' : 'start'}" font-weight="${bold ? 700 : 400}">${DOTS[k][0]}</text></g>`;
+    });
+    svg.innerHTML = o;
+  }
+  function say() { $('ccOut').innerHTML = dot ? `<b>${DOTS[dot][0]}.</b> ${DOTS[dot][1]}` : SC[sel][3]; }
+  function pick(i) {
+    sel = i; dot = null; const from = JSON.parse(JSON.stringify(cur)), to = { e: { ...BASE, ...SC[i][1] }, d: xy({ ...POS, ...SC[i][2] }) }, id = ++anim;
+    POS_SIDE = side({ ...POS, ...SC[i][2] });
+    const mix = (a, b, t) => a.map((v, j) => v + (b[j] - v) * t);
+    tween(700, t => { if (id !== anim) return; for (const k in to.e) cur.e[k] = mix(from.e[k], to.e[k], t); for (const k in to.d) cur.d[k] = mix(from.d[k], to.d[k], t); draw(); });
+    $('ccWhat').innerHTML = SC.map((s, j) => `<button type="button" data-j="${j}" aria-pressed="${j === sel}">${s[0]}</button>`).join(''); say();
+  }
+  on('ccWhat', 'click', e => { const b = e.target.closest('[data-j]'); if (b) pick(+b.dataset.j); });
+  const hit = e => { const g = e.target.closest('[data-k]'); if (g) { dot = g.dataset.k; draw(); say(); } };
+  svg.addEventListener('click', hit); svg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hit(e); } });
+  pick(0);
+  quiz($('ccGame'), [
+    { q: 'Multiply two 1,000-digit numbers', a: 0, why: 'Easy for any computer. Schoolbook multiplication is already fast enough.' },
+    { q: 'Split a 2,048-bit number into its two prime factors', a: 1, why: 'Shor\'s algorithm. This is RSA.' },
+    { q: 'Find k, given G and k·G on secp256k1', a: 1, why: 'Shor again. This is every wallet key today.' },
+    { q: 'Find an input whose SHA-256 hash is a given value', a: 2, why: 'Grover gives a square root: 2¹²⁸ rounds in place of 2²⁵⁶ guesses. Still out of reach.' },
+    { q: 'Check that a signature is valid', a: 0, why: 'Verifying is the easy direction in every scheme, by design.' },
+    { q: 'Find a short vector in a 1,000-dimensional lattice', a: 2, why: 'Believed hard for both. ML-DSA, ML-KEM and FN-DSA depend on it.' },
+    { q: 'Find the shortest route through 1,000 cities', a: 2, why: 'NP-hard. Quantum computers are not believed to solve these quickly, despite what the headlines say.' },
+  ], ['Easy for any computer', 'Easy only with a quantum computer', 'Hard for both, as far as anyone knows'], (first, n) => { $('ccGameOut').innerHTML = `<span class="chip s">All sorted</span> ${first} of ${n} right first time. The middle column is short, and today's public-key cryptography happens to sit in it.`; solve('classes'); });
+})();
+
+/* ---------- exposed or hidden ---------- */
+quiz($('exQuiz'), [
+  { q: 'An account on Base or Ethereum that has sent at least one transaction', a: 0, why: 'The public key can be recovered from any signature it has made. This is nearly every active account.' },
+  { q: 'An account that has only ever received funds', a: 1, why: 'Only the address, a hash of the public key, is on chain. The key appears with the first transaction it sends.' },
+  { q: 'An account that never sent a transaction but signed a "sign in with your wallet" message', a: 0, why: 'A signature is a signature. Whoever received that message can recover the public key from it.' },
+  { q: 'A smart-contract wallet whose owner is a passkey', a: 0, why: 'The passkey\'s P-256 public key is stored in the contract, where anyone can read it. The difference is that the owner can be swapped for a post-quantum key without moving the account.' },
+  { q: 'A fresh address in a wallet whose account xpub was uploaded to a tax tool', a: 0, why: 'The xpub is enough to compute the public key of every address under it. See the key-tree challenge above.' },
+  { q: 'Bitcoin sitting at an address that has never spent', a: 1, why: 'Older address types commit to a hash of the public key. Spending reveals it.' },
+  { q: 'Bitcoin in a Taproot output', a: 0, why: 'A Taproot output is a public key, so it is visible as soon as coins arrive.' },
+], ['Public key visible', 'Hidden behind a hash'], (first, n) => { $('exOut').innerHTML = `<span class="chip s">Done</span> ${first} of ${n} right first time. The rule of thumb: if it has ever signed anything, treat the public key as known.`; solve('exposed'); });
+
+/* ---------- the gap chart ---------- */
+(function gap() {
+  const svg = $('gapSvg'), X = y => 70 + (y - 2010) * 39, Y = v => 340 - Math.log10(v) * 31;
+  /* [year, qubits, label, dx, dy, anchor] */
+  const need = [[2012, 1e9, 'RSA-2048: about 1 billion', 9, -9, 'start'], [2019, 2e7, 'RSA-2048: 20 million', 9, -9, 'start'], [2025, 1e6, 'RSA-2048: under 1 million', -9, 19, 'end'], [2026, 5e5, 'secp256k1: under 500,000', 10, 4, 'start']];
+  const built = [[2019, 53, 'Google Sycamore: 53', 9, 17, 'start'], [2021, 127, 'IBM Eagle: 127', 9, 17, 'start'], [2022, 433, 'IBM Osprey: 433', 9, 17, 'start'], [2023, 1180, 'IBM Condor, Atom Computing: about 1,100', 9, 17, 'start'], [2025, 6100, 'Caltech atom array: 6,100', -9, -9, 'end']];
+  let o = '';
+  for (let e = 1; e <= 9; e++) o += `<line x1="70" y1="${Y(10 ** e)}" x2="870" y2="${Y(10 ** e)}" stroke="var(--line)"/><text x="62" y="${Y(10 ** e) + 4}" font-size="12" text-anchor="end" fill="var(--mute)">${['', '10', '100', '1,000', '10,000', '100,000', '1 million', '10 million', '100 million', '1 billion'][e]}</text>`;
+  for (let y = 2010; y <= 2030; y += 5) o += `<text x="${X(y)}" y="362" font-size="12" text-anchor="middle" fill="var(--mute)">${y}</text>`;
+  o += `<text x="70" y="22" font-size="13" fill="var(--mute)">Physical qubits (log scale)</text>`;
+  o += `<line x1="${X(2026.9)}" y1="${Y(5e5) + 12}" x2="${X(2026.9)}" y2="${Y(6100) - 4}" stroke="var(--warn)" stroke-width="2" stroke-dasharray="4 4" class="pt"/><text x="${X(2026.9) + 8}" y="${(Y(5e5) + Y(6100)) / 2 + 8}" font-size="13" font-weight="700" class="pt" style="fill:var(--warn)">the gap: 100× or more</text>`;
+  const line = (pts, col) => `<path class="draw" pathLength="1" d="M${pts.map(p => `${X(p[0])},${Y(p[1])}`).join('L')}" fill="none" stroke="${col}" stroke-width="3"/>` + pts.map((p, i) => `<g class="pt" style="transition-delay:${.3 + i * .25}s"><circle cx="${X(p[0])}" cy="${Y(p[1])}" r="5.5" fill="${col}"/><text x="${X(p[0]) + p[3]}" y="${Y(p[1]) + p[4]}" font-size="12.5" text-anchor="${p[5]}">${p[2]}</text></g>`).join('');
+  o += line(need, 'var(--risk)') + line(built, 'var(--safe)');
+  o += `<text x="${X(2011)}" y="114" font-size="13.5" font-weight="700" style="fill:var(--risk)">needed to break a key</text><text x="${X(2011)}" y="${Y(53) + 4}" font-size="13.5" font-weight="700" style="fill:var(--safe)">largest built</text>`;
+  svg.innerHTML = o;
+  if (reduced || !('IntersectionObserver' in window)) svg.classList.add('in');
+  else new IntersectionObserver((es, ob) => es.forEach(e => { if (e.isIntersecting) { svg.classList.add('in'); ob.disconnect(); } }), { threshold: .4 }).observe(svg);
+})();
+
+/* ---------- Mosca's inequality ---------- */
+(function mosca() {
+  function draw() {
+    const z = +$('moZ').value, b = +$('moB').value, m = +$('moM').value, tot = b + m, W = 25, pc = v => v / W * 100;
+    $('moZv').textContent = z; $('moBv').textContent = b; $('moMv').textContent = m;
+    const late = tot - z;
+    const row = (lbl, left, w, col) => `<div class="mor"><span>${lbl}</span><div><i style="margin-left:${pc(left)}%;width:${pc(w)}%;background:${col}"></i></div></div>`;
+    $('moOut').innerHTML = row('Until the machine', 0, z, 'var(--risk)') + row('Ship support', 0, b, 'var(--green)') + row('Users migrate', b, m, 'var(--safe)') +
+      (late > 0 ? `<span class="chip r">Exposed for ${f2(late, 1)} years</span><p>Shipping and migrating take ${f2(tot, 1)} years, and the machine arrives in ${z}. Any key not moved by then can be taken.</p>`
+        : `<span class="chip s">${f2(-late, 1)} years of margin</span><p>Everyone is moved ${f2(-late, 1)} years before the machine arrives, if the estimate of ${z} years is right.</p>`) +
+      `<p class="small mute" style="margin-bottom:0">The top slider is the one nobody can set with confidence. The other two are the only ones a team controls.</p>`;
+  }
+  ['moZ', 'moB', 'moM'].forEach(id => on(id, 'input', draw)); draw();
+})();
+
+/* ---------- names ---------- */
+quiz($('nmQuiz'), [
+  { q: 'Kyber', a: 0, why: 'CRYSTALS-Kyber became ML-KEM (FIPS 203).' },
+  { q: 'Dilithium', a: 1, why: 'CRYSTALS-Dilithium became ML-DSA (FIPS 204).' },
+  { q: 'SPHINCS+', a: 2, why: 'SPHINCS+ became SLH-DSA (FIPS 205).' },
+  { q: 'Falcon', a: 3, why: 'Falcon is becoming FN-DSA (FIPS 206, not final yet).' },
+  { q: 'The one that is not a signature scheme', a: 0, why: 'ML-KEM agrees on a shared secret. It can\'t sign.' },
+  { q: 'The one that is secure as long as its hash function is', a: 2, why: 'SLH-DSA uses nothing but hashes.' },
+  { q: 'The one with the smallest signatures', a: 3, why: 'FN-DSA: 666 bytes at the smallest setting.' },
+  { q: 'NIST\'s general-purpose default for signing', a: 1, why: 'ML-DSA.' },
+], ['ML-KEM', 'ML-DSA', 'SLH-DSA', 'FN-DSA'], (first, n) => { $('nmOut').innerHTML = `<span class="chip s">Done</span> ${first} of ${n} right first time.`; solve('names'); });
+
+/* ---------- lattice: walk to the pin ---------- */
+(function walk() {
+  const svg = $('lwSvg'); let pin, pos, path, mode, steps, goodDone = false, badSteps = 0, anim = 0;
+  const basis = () => mode === 'good' ? LAT.GB : LAT.BB, d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function draw(p = pos) {
+    const B = basis(), goal = LAT.closest(pin), col = mode === 'good' ? 'var(--safe)' : 'var(--risk)';
+    let o = LAT.latBase(mode, LAT.BB, 'w');
+    ['a', 'b'].forEach((n, i) => o += `<text x="${B[i][0] * .55 + 1.2}" y="${-B[i][1] * .55 - 1}" font-size="3.2" font-weight="700" style="fill:${col}">${n}</text>`);
+    o += `<circle cx="${goal[0]}" cy="${-goal[1]}" r="2" fill="none" stroke="var(--warn)" stroke-width=".55"><animate attributeName="r" values="1.7;2.4;1.7" dur="1.6s" repeatCount="indefinite"/></circle>` + LAT.cross(pin);
+    o += `<polyline points="${[...path, p].map(q => `${q[0]},${-q[1]}`).join(' ')}" fill="none" stroke="${col}" stroke-width=".35" opacity=".7"/>`;
+    o += `<circle cx="${p[0]}" cy="${-p[1]}" r="1.4" fill="${col}" stroke="var(--bg)" stroke-width=".4"/>`;
+    svg.innerHTML = o;
+  }
+  function say() {
+    const goal = LAT.closest(pin), at = d(pos, goal) < 1e-6, off = Math.abs(pos[0]) > 32 || Math.abs(pos[1]) > 32;
+    let t;
+    if (at && mode === 'good') { goodDone = true; t = `<span class="chip s">There</span> ${steps} step${steps === 1 ? '' : 's'} with the short basis. Each step moved you a little, so you could see where to go next. Now switch to the long basis and reach the same dot.`; }
+    else if (at) { t = `<span class="chip s">There</span> You reached it with the long basis in ${steps} steps. In two dimensions that's possible with patience. In 1,000 dimensions it isn't.`; if (goodDone) solve('walk'); }
+    else {
+      t = `Step ${steps}. Marker at (${pos[0]}, ${pos[1]})${off ? ', <b>off the chart</b>' : ''}, ${f2(d(pos, pin), 1)} from the pin. The ringed dot is ${f2(d(goal, pin), 1)} from the pin.`;
+      if (mode === 'bad' && badSteps >= 8) {
+        if (!goodDone) t += '<br>Try the short basis first, to see how easy this is meant to be.';
+        else { const k = LAT.coords(LAT.BB, goal).map(Math.round); t += `<br>Every step throws you clear across the grid. The combination that works is <b>${k[0]} × a and ${k[1]} × b</b>: ${Math.abs(k[0]) + Math.abs(k[1])} steps that almost cancel. Both bases reach the same dots. Only one of them tells you how to get to a particular one. <span class="chip r">that is the hard problem</span>`; solve('walk'); }
+      }
+    }
+    $('lwOut').innerHTML = t;
+  }
+  function restart() { mode = $('lwMode').value; pos = [0, 0]; path = []; steps = 0; draw(); $('lwOut').textContent = 'Use the buttons to step. The ring marks the dot nearest the pin.'; }
+  function newPin() { do pin = [rnd(28) - 14 + Math.random(), rnd(28) - 14 + Math.random()]; while (d(LAT.closest(pin), [0, 0]) < 6); restart(); }
+  document.querySelectorAll('[data-lw]').forEach(b => b.addEventListener('click', () => {
+    const [i, s] = b.dataset.lw.split(',').map(Number), B = basis(), from = pos, to = [pos[0] + s * B[i][0], pos[1] + s * B[i][1]], id = ++anim;
+    path.push(from); pos = to; steps++; if (mode === 'bad') badSteps++;
+    tween(300, t => { if (id === anim) draw([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]); }); say();
+  }));
+  on('lwMode', 'input', restart); on('lwNew', 'click', newPin); on('scramble', 'click', () => restart()); newPin();
+})();
+
+/* ---------- LWE: clean, then noisy ---------- */
+(function lwe() {
+  let clean = false, noisy = false;
+  on('lweSolve', 'click', () => {            // runs after the solver in toys.js has written its result
+    const t = $('lweOut').textContent, nz = $('lweNoise').checked;
+    if (!nz && t.includes('recovered')) clean = true; if (nz && t.includes('wrong')) noisy = true;
+    if (clean && noisy) solve('lwe');
+    else $('lweOut').insertAdjacentHTML('beforeend', `<br><span class="small mute">${clean ? 'Now tick "Add noise" and solve again.' : noisy ? 'Now untick "Add noise" and solve again.' : ''}</span>`);
+  });
+})();
+
+/* ---------- ML-DSA: why signers throw attempts away ---------- */
+(function mldsa() {
+  const svg = $('mdSvg'), GAM = 20, BET = 5, NSIG = 10000, X = z => 40 + (z + 26) * (560 / 52); let s, sawLeak = false, anim = 0;
+  function frame(zs, rej, final) {
+    let o = '';
+    [[1, 134, 'c = +1'], [-1, 278, 'c = −1']].forEach(([c, y0, lbl]) => {
+      const h = new Map(); zs.forEach(([cc, z]) => { if (cc === c) h.set(z, (h.get(z) || 0) + 1); });
+      const ks = [...h.keys()], range = final && ks.length ? `: lowest <tspan font-weight="700">${Math.min(...ks)}</tspan>, highest <tspan font-weight="700">${Math.max(...ks)}</tspan>` : '';
+      o += `<line x1="30" y1="${y0}" x2="610" y2="${y0}" stroke="var(--line)"/><text x="34" y="${y0 - 100}" font-size="14"><tspan font-weight="700">${lbl}</tspan>${range}</text>`;
+      for (let z = -20; z <= 20; z += 10) o += `<text x="${X(z)}" y="${y0 + 15}" font-size="12" text-anchor="middle" fill="var(--mute)">${z}</text>`;
+      h.forEach((n, z) => o += `<rect x="${X(z) - 4.4}" y="${y0 - n * .45}" width="8.8" height="${n * .45}" fill="${rej ? 'var(--safe)' : 'var(--risk)'}"/>`);
+      if (rej) [-15, 15].forEach(b => o += `<line x1="${X(b) + (b > 0 ? 5.5 : -5.5)}" y1="${y0 - 88}" x2="${X(b) + (b > 0 ? 5.5 : -5.5)}" y2="${y0}" stroke="var(--mute)" stroke-dasharray="4 4"/>`);
+    });
+    svg.innerHTML = o;
+  }
+  function run() {
+    const rej = $('mdRej').checked, zs = []; let tries = 0;
+    while (zs.length < NSIG) { tries++; const y = rnd(2 * GAM + 1) - GAM, c = Math.random() < .5 ? 1 : -1, z = y + c * s; if (rej && Math.abs(z) > GAM - BET) continue; zs.push([c, z]); }
+    const id = ++anim; tween(900, t => { if (id === anim) frame(zs.slice(0, Math.ceil(zs.length * t)), rej, t === 1); });
+    if (!rej) sawLeak = true;
+    $('mdOut').innerHTML = rej
+      ? `10,000 signatures took <b>${nf(tries)}</b> attempts (${f2(tries / NSIG, 2)} each). Both blocks run from −15 to 15 whatever the secret is. <span class="chip s">nothing to read</span>`
+      : `10,000 signatures from 10,000 attempts. The two blocks are the same shape, shifted apart by twice the secret. <span class="chip r">the edges leak s</span>`;
+  }
+  const fresh = () => { do s = rnd(11) - 5; while (!s); sawLeak = false; frame([], $('mdRej').checked); $('mdOut').textContent = 'A new secret s has been chosen, somewhere from −5 to 5.'; $('mdGame').textContent = ''; };
+  on('mdGo', 'click', run); on('mdNew', 'click', fresh); on('mdRej', 'input', run);
+  on('mdCheck', 'click', () => {
+    const g = Math.round(+$('mdGuess').value);
+    if (!sawLeak) { $('mdGame').textContent = 'Untick the discard rule and sign some messages first. With the rule on there is nothing to read.'; return; }
+    if (g === s) { $('mdGame').innerHTML = `<span class="chip r">Secret recovered</span> s = ${s}. In the real scheme s is a vector of small polynomials, and the same shift shows up in every coefficient. Now tick the rule and sign again.`; solve('mldsa'); }
+    else $('mdGame').textContent = 'Not it. In the c = +1 chart, the lowest value is s − 20 and the highest is s + 20.';
+  });
+  fresh();
+})();
+
+/* ---------- ML-KEM: one bit through noise ---------- */
+(function mlkem() {
+  const Q = 97, n = 4, HALF = 48, md = a => ((a % Q) + Q) % Q, cen = a => { a = md(a); return a > Q / 2 ? a - Q : a; };
+  const small = e => rnd(2 * e + 1) - e, vec = f => Array.from({ length: n }, f), dotp = (a, b) => a.reduce((t, x, i) => t + x * b[i], 0);
+  const keygen = eta => { const A = vec(() => vec(() => rnd(Q))), s = vec(() => small(2)); return { A, s, t: A.map(r => md(dotp(r, s) + small(eta))) }; };
+  const enc = (K, m, eta) => { const r = vec(() => small(1)); return { u: vec((_, j) => md(K.A.reduce((t, row, i) => t + row[j] * r[i], 0) + small(eta))), v: md(dotp(K.t, r) + small(eta) + m * HALF) }; };
+  const dec = (K, ct) => md(ct.v - dotp(K.s, ct.u)), read = dd => Math.abs(cen(dd)) < Q / 4 ? 0 : 1;
+  const svg = $('mkDial'), CX = 150, CY = 152, R = 112, at = (v, r = R) => [CX + r * Math.sin(2 * Math.PI * v / Q), CY - r * Math.cos(2 * Math.PI * v / Q)];
+  let K, eta, pts = [], anim = 0;
+  function draw(moving) {
+    let o = `<path d="M${CX - R},${CY} A${R},${R} 0 0 1 ${CX + R},${CY} Z" fill="var(--safe)" fill-opacity=".12"/><path d="M${CX - R},${CY} A${R},${R} 0 0 0 ${CX + R},${CY} Z" fill="var(--warn)" fill-opacity=".14"/>`;
+    o += `<circle cx="${CX}" cy="${CY}" r="${R}" fill="none" stroke="var(--line)" stroke-width="2"/><line x1="${CX - R - 10}" y1="${CY}" x2="${CX + R + 10}" y2="${CY}" stroke="var(--mute)" stroke-dasharray="5 5"/>`;
+    o += `<text x="${CX}" y="${CY - R - 10}" font-size="13" text-anchor="middle">0</text><text x="${CX}" y="${CY + R + 20}" font-size="13" text-anchor="middle">48</text><text x="${CX + R + 14}" y="${CY - 6}" font-size="12" fill="var(--mute)">24</text><text x="${CX - R - 14}" y="${CY - 6}" font-size="12" text-anchor="end" fill="var(--mute)">73</text>`;
+    o += `<text x="${CX}" y="${CY - 36}" font-size="15" text-anchor="middle" font-weight="700">reads as 0</text><text x="${CX}" y="${CY + 46}" font-size="15" text-anchor="middle" font-weight="700">reads as 1</text>`;
+    pts.forEach(p => { const [x, y] = at(p.d, R - 9 - (p.j || 0)); o += `<circle cx="${x}" cy="${y}" r="3.2" fill="${p.ok ? 'var(--safe)' : 'var(--risk)'}" opacity=".8"/>`; });
+    if (moving) { const [x, y] = at(moving.v); o += `<circle cx="${x}" cy="${y}" r="8" fill="${moving.ok ? 'var(--safe)' : 'var(--risk)'}" stroke="var(--bg)" stroke-width="2"/>`; }
+    const bad = pts.filter(p => !p.ok).length;
+    o += `<text x="300" y="60" font-size="13">sent</text><text x="300" y="84" font-size="22" font-weight="700">${pts.length}</text><text x="300" y="124" font-size="13">read wrong</text><text x="300" y="148" font-size="22" font-weight="700" style="fill:${bad ? 'var(--risk)' : 'var(--ink)'}">${bad}</text>`;
+    svg.innerHTML = o;
+  }
+  function setNoise() { eta = +$('kmNoise').value; $('kmNoiseV').textContent = eta ? `each error is between −${eta} and +${eta}` : 'none'; K = keygen(eta); pts = []; draw(); $('kmOut').innerHTML = eta ? 'New key pair made with this noise. Send some bits.' : 'With no noise the public key is t = A·s exactly: four equations in four unknowns, which anyone can solve for the private key. <span class="chip r">no security</span>'; }
+  function send(m) {
+    const ct = enc(K, m, eta), dd = dec(K, ct), ok = read(dd) === m, ideal = m * HALF, noise = cen(dd - ideal), id = ++anim;
+    tween(600, t => { if (id === anim) draw({ v: ideal + noise * t, ok }); }, () => { if (id === anim) { pts.push({ d: dd, ok, j: 0 }); draw({ v: dd, ok }); } });
+    $('kmOut').innerHTML = `Sent <b>${m}</b>. On the wire: u = (${ct.u.join(', ')}), v = ${ct.v}. Without the key those are five numbers that look random.<br>The receiver computes v − s·u = <b>${dd}</b>. That is ${Math.abs(noise)} away from ${ideal}, so it reads as <b>${read(dd)}</b>. ${ok ? '<span class="chip s">correct</span>' : '<span class="chip r">wrong bit</span>'}`;
+  }
+  on('kmNoise', 'input', setNoise); on('kmSend0', 'click', () => send(0)); on('kmSend1', 'click', () => send(1));
+  on('kmMany', 'click', () => {
+    ++anim; pts = []; for (let i = 0; i < 200; i++) { const m = rnd(2), dd = dec(K, enc(K, m, eta)); pts.push({ d: dd, ok: read(dd) === m, j: rnd(22) }); }
+    draw(); const bad = pts.filter(p => !p.ok).length;
+    $('kmOut').innerHTML = `200 bits sent. <b>${bad}</b> read wrong (${f2(bad / 2, 1)}%).` + (eta === 0 ? ' Perfect, and worthless: with no noise anyone can solve for the private key.' : bad ? ' The noise pushed those across the dashed line. Real parameters keep the noise small enough that this essentially never happens.' : ' Every point stayed on its own side of the dashed line.');
+  });
+  setNoise();
+
+  /* the eavesdropper game uses its own key at a noise level that always decrypts */
+  const host = $('kmGame'); let G, guesses, right;
+  function start() {
+    for (;;) { const K2 = keygen(2), cts = vec(() => 0).concat(vec(() => 0)).map(() => { const m = rnd(2); return { m, ct: enc(K2, m, 2) }; }); if (cts.every(c => read(dec(K2, c.ct)) === c.m)) { G = { K: K2, cts }; break; } }
+    guesses = 0; right = 0;
+    host.innerHTML = '<div id="kmP1">' + G.cts.map((c, i) => `<div class="q" data-i="${i}"><div class="mono">u = (${c.ct.u.join(', ')}), v = ${c.ct.v}</div><div class="a"><button type="button" data-b="0">0</button><button type="button" data-b="1">1</button></div><div class="why"></div></div>`).join('') + '</div><div id="kmP2"></div>';
+    $('kmGameOut').textContent = 'No key yet. Guess each bit.';
+  }
+  host.addEventListener('click', e => {
+    const b = e.target.closest('#kmP1 button[data-b]'); if (!b) return;
+    const row = b.closest('.q'), c = G.cts[+row.dataset.i], ok = +b.dataset.b === c.m;
+    b.classList.add(ok ? 'ok' : 'no'); row.querySelectorAll('button').forEach(x => x.disabled = true); row.querySelector('.why').textContent = `It was ${c.m}.`;
+    guesses++; if (ok) right++;
+    if (guesses < G.cts.length) return;
+    $('kmGameOut').innerHTML = `Without the key: <b>${right} of ${G.cts.length}</b>. Coin flips would average ${G.cts.length / 2}. Now the private key arrives: s = (${G.K.s.join(', ')}).`;
+    quiz($('kmP2'), G.cts.map(c => { const dd = dec(G.K, c.ct); return { q: `<span class="mono">v − s·u = <b>${dd}</b></span> on a clock of 97`, a: c.m, why: `${dd} is ${Math.abs(cen(dd - c.m * HALF))} away from ${c.m * HALF}.`, hint: 'Near 0 (or 97) reads as 0. Near 48 reads as 1.' }; }), ['0', '1'],
+      () => { $('kmGameOut').innerHTML = `<span class="chip s">Done</span> With the key: ${G.cts.length} of ${G.cts.length}. Without it: ${right} of ${G.cts.length}, which is guessing. The key turns each ciphertext into one number near 0 or near 48.`; solve('mlkem'); });
+  });
+  start();
+})();
+
+/* ---------- Falcon: the leak, with the basis hidden ---------- */
+(function leak() {
+  const svg = $('leakSvg'), CAND = [[[5, 1], [-1, 6]], [[5, 1], [4, 7]], [[-1, 6], [6, -5]]], NAME = ['A', 'B', 'C'];
+  let secret = rnd(3), seenRound = false, revealed = false, anim = 0, last = [];
+  const box = (B, sc = 1, cx = 0, cy = 0) => { const [a, b] = B, h = (p, q) => `${cx + (p * a[0] + q * b[0]) / 2 * sc},${cy - (p * a[1] + q * b[1]) / 2 * sc}`; return `${h(1, 1)} ${h(1, -1)} ${h(-1, -1)} ${h(-1, 1)}`; };
+  function bell(c) {                          // exact discrete Gaussian over the lattice, centred on c: independent of any basis
+    const w = []; let tot = 0;
+    for (const p of LAT.LPTS) { const d2 = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2; if (d2 < 200) { const x = Math.exp(-d2 / 26); w.push([p, x]); tot += x; } }
+    let u = Math.random() * tot; for (const [p, x] of w) { u -= x; if (u <= 0) return p; } return w[w.length - 1][0];
+  }
+  function frame(pts, mode) {
+    let o = `<line x1="-12" y1="0" x2="12" y2="0" stroke="var(--line)" stroke-width=".1"/><line x1="0" y1="-12" x2="0" y2="12" stroke="var(--line)" stroke-width=".1"/>`;
+    pts.forEach(s => o += `<circle cx="${s[0]}" cy="${-s[1]}" r=".2" fill="${mode === 'round' ? 'var(--risk)' : 'var(--safe)'}" opacity=".75"/>`);
+    if (revealed && mode === 'round') { o += `<polygon points="${box(CAND[secret])}" fill="none" stroke="var(--ink)" stroke-width=".18" stroke-dasharray=".5 .4"/>` + LAT.arrowDefs('lk', 'var(--ink)'); CAND[secret].forEach(v => o += `<line x1="0" y1="0" x2="${v[0]}" y2="${-v[1]}" stroke="var(--ink)" stroke-width=".25" marker-end="url(#lk)"/>`); }
+    svg.innerHTML = o;
+  }
+  function run() {
+    const mode = $('leakMode').value, pts = [];
+    for (let i = 0; i < 600; i++) { const c = [Math.random() * 40 - 20, Math.random() * 40 - 20], v = mode === 'round' ? LAT.babai(CAND[secret], c) : bell(c); pts.push([c[0] - v[0], c[1] - v[1]]); }
+    last = [pts, mode]; if (mode === 'round') seenRound = true;
+    const id = ++anim; tween(1100, t => { if (id === anim) frame(pts.slice(0, Math.ceil(600 * t)), mode); });
+    $('leakOut').innerHTML = mode === 'round'
+      ? 'Each dot is one signature: the gap between a target and the point the signer chose. The dots fill a slanted box, and the box has the shape of the signer\'s secret basis. <span class="chip r">the key is leaking</span>'
+      : 'The signatures form a round cloud. The same cloud comes out whichever basis the signer holds, so watching signatures tells an attacker nothing. <span class="chip s">no leak</span>';
+  }
+  $('leakPicks').innerHTML = CAND.map((B, i) => `<button type="button" data-i="${i}" aria-label="Basis ${NAME[i]}"><svg viewBox="0 0 70 70" width="70" height="70" aria-hidden="true">${LAT.arrowDefs('lp' + i, 'currentColor')}<polygon points="${box(B, 4.4, 35, 35)}" fill="currentColor" fill-opacity=".15" stroke="currentColor" stroke-width="1.5"/></svg><br>Basis ${NAME[i]}</button>`).join('');
+  on('leakPicks', 'click', e => {
+    const b = e.target.closest('[data-i]'); if (!b) return; const i = +b.dataset.i;
+    if (!seenRound) { $('leakGame').textContent = 'Sign 600 messages in the "always the nearest" mode first, then compare the cloud with these shapes.'; return; }
+    if (i !== secret) { $('leakGame').textContent = `Not ${NAME[i]}. Compare the slant of the cloud's edges with each shape.`; return; }
+    revealed = true; if (last[1] === 'round') frame(...last);
+    $('leakGame').innerHTML = `<span class="chip r">Private key identified</span> Basis ${NAME[i]}, from nothing but public signatures. Now switch to the bell-curve mode and sign again: all three bases would give the same round cloud.`; solve('leak');
+  });
+  on('leakGo', 'click', run); on('leakMode', 'input', run); run();
+})();
+
+/* ---------- Lamport: forge a third signature ---------- */
+(function lamport() {
+  function attempt(m) {
+    const LK = window.LKget(), [r1, r2] = LK.rev; if (!r1 || !r2) return { err: 'Sign both messages above first.' };
+    const diff = r1.filter((b, i) => b !== r2[i]).length;
+    if (diff < 2) return { err: `Those two messages' hashes differ in only ${diff} bit${diff === 1 ? '' : 's'}, so nothing new can be forged yet. Change one of the messages above and sign both again.` };
+    if (m === $('lm1').value || m === $('lm2').value) return { err: 'That message is already signed. Pick a new one.' };
+    const b = window.lampBits(m), ok = b.every((v, i) => v === r1[i] || v === r2[i]), replay = b.every((v, i) => v === r1[i]) || b.every((v, i) => v === r2[i]);
+    return { b, ok: ok && !replay, need: b.map((v, i) => v === r1[i] ? 1 : v === r2[i] ? 2 : 0), diff };
+  }
+  function show(m, r, tries) {
+    if (r.err) { $('lfOut').textContent = r.err; return; }
+    const bits = `<b class="mono">${r.b.join('')}</b>`;
+    if (r.ok) { $('lfOut').innerHTML = `${tries ? `Found after ${tries} tries. ` : ''}"${esc(m)}" hashes to ${bits}. Every secret it needs is already public: ${r.need.map((s, i) => `bit ${i + 1} from message ${s}`).join(', ')}. <span class="chip r">forged without the key</span><br><span class="small mute">That is why a one-time key must sign once. Everything else in this section is machinery for getting many one-time keys out of one public key.</span>`; solve('lamport'); }
+    else $('lfOut').innerHTML = `"${esc(m)}" hashes to ${bits}. It needs a secret that hasn't been revealed at bit ${r.need.indexOf(0) + 1 || '?'}. About ${2 ** r.diff - 2} of the 256 possible hashes are forgeable right now. Try another, or let the search do it.`;
+  }
+  on('lfTry', 'click', () => { const m = $('lfIn').value.trim(); if (m) show(m, attempt(m)); });
+  on('lfIn', 'keydown', e => { if (e.key === 'Enter') $('lfTry').click(); });
+  on('lfAuto', 'click', () => { let r, m; for (let i = 1; i <= 2000; i++) { m = word() + rnd(1000); r = attempt(m); if (r.err || r.ok) { show(m, r, r.ok ? i : 0); return; } } show(m, r); });
+})();
+
+/* ---------- pack a block ---------- */
+(function pack() {
+  const SPACE = 65000, pq = window.SZ.filter(s => s.q);
+  $('pkScheme').innerHTML = pq.map(s => `<option>${s.n}</option>`).join(''); $('pkScheme').value = 'ML-DSA-44';
+  let guessed = false;
+  function draw(animate) {
+    const s = pq.find(x => x.n === $('pkScheme').value), per = s.sig + s.pk, fit = Math.floor(SPACE / per), g = Math.round(+$('pkGuess').value);
+    $('pkStrip').innerHTML = `<div class="small mute">1,000 ECDSA transactions: 1,000 × 65 bytes</div><div class="pack ref"></div><div class="small mute">${s.n} in the same space: ${nf(per)} bytes each</div><div class="pack">${Array.from({ length: fit }, (_, i) => `<i style="width:${per / SPACE * 100}%;${animate ? `animation-delay:${i * 35}ms` : 'animation:none'}"></i>`).join('')}</div>`;
+    $('pkOut').innerHTML = `<b>${fit}</b> fit${guessed ? ` (you guessed ${nf(g)})` : ''}. Each carries a ${nf(s.sig)}-byte signature and a ${nf(s.pk)}-byte public key: ${nf(per)} bytes, <b>${Math.round(per / 65)} times</b> an ECDSA signature.` + (s.pk < 100 ? ' The public key is tiny here; the signature is the whole cost.' : ` Store the public key once and the signature alone would be ${Math.round(s.sig / 65)} times.`);
+  }
+  on('pkGo', 'click', () => { if (!$('pkGuess').value) { $('pkOut').textContent = 'Type a guess first. It is more fun.'; return; } guessed = true; draw(true); solve('pack'); });
+  on('pkScheme', 'input', () => { if (guessed) draw(true); });
+  $('pkStrip').innerHTML = '<div class="small mute">1,000 ECDSA transactions: 1,000 × 65 bytes</div><div class="pack ref"></div>';
+})();
+
+/* ---------- STARK: smallest safe number of checks ---------- */
+on('tgo', 'click', () => {
+  const q = +$('tq').value, enc = $('tenc').checked, slip = .25 ** q;
+  if (!enc) { $('tGame').textContent = 'Tick the stretching box. Without it, a cheater who fakes one row is caught by one check in 256, and no reasonable number of checks is enough.'; return; }
+  if (q === 15) { $('tGame').innerHTML = '<span class="chip s">Exactly</span> 15 checks: each one catches the cheater three times in four, so the chance of surviving all 15 is (¼)¹⁵, about 1 in 1.07 billion. Each check costs a Merkle path in the proof, so real systems pick the number to hit a target like 2⁻¹⁰⁰ and no more.'; solve('stark'); }
+  else $('tGame').textContent = q > 15 ? `${q} checks is safe, but more than needed, and every check makes the proof bigger. Find the smallest number that works.` : `With ${q} checks a cheater survives about 1 time in ${nf(1 / slip)}. Not enough.`;
+});
+
+/* ---------- glossary ---------- */
+$('gloss').innerHTML = [
+  ['Amplitude', 'The number a quantum state attaches to each possible outcome. Its square is the chance of that outcome. Unlike a probability it can be negative, so amplitudes can cancel.'],
+  ['Basis', 'A set of vectors whose whole-number combinations make up a lattice. Many bases describe the same lattice; short ones are useful, long ones aren\'t.'],
+  ['BQP', 'The class of problems a quantum computer can solve in a reasonable time.'],
+  ['Category (NIST)', 'A security level from 1 to 5, defined by comparison with breaking AES-128, SHA-256, AES-192, SHA-384 and AES-256.'],
+  ['Discrete logarithm', 'Given G and k·G, find k. The problem behind every elliptic-curve scheme. Shor\'s algorithm solves it.'],
+  ['ecrecover', 'The built-in EVM operation that computes the signer\'s address from an ECDSA signature. It is why sending a transaction reveals your public key.'],
+  ['Fiat–Shamir', 'Turning an interactive proof into a signature by deriving the verifier\'s challenge from a hash.'],
+  ['Hybrid', 'Using a classical and a post-quantum scheme together, so the result is safe if either one holds.'],
+  ['KEM', 'Key encapsulation mechanism: one side uses the other\'s public key to produce a shared secret and a ciphertext that carries it.'],
+  ['Lattice', 'A regular grid of points in many dimensions.'],
+  ['Logical qubit', 'An error-corrected qubit built from many noisy physical ones.'],
+  ['LWE', 'Learning with errors: solving linear equations that have had small random errors added.'],
+  ['Nonce', 'A number used once. Repeating one in ECDSA reveals the private key.'],
+  ['NP', 'The class of problems whose answers can be checked quickly.'],
+  ['Precompile', 'A contract built into the EVM that runs native code, used for cryptography that would be too slow in bytecode.'],
+  ['Preimage, collision', 'A preimage is an input that hashes to a given output. A collision is any two inputs with the same hash. Collisions are much easier to find.'],
+  ['Q-day', 'The day a quantum computer can break the public-key cryptography in use.'],
+  ['Rejection sampling', 'Discarding outputs that would leak the secret, and trying again. ML-DSA\'s "aborts".'],
+  ['Stateful', 'A signer that must remember which one-time keys are spent (XMSS, LMS). SLH-DSA is stateless.'],
+  ['Toffoli gate', 'A three-qubit gate. Counting them is the usual way to cost a quantum algorithm.'],
+  ['xpub', 'Extended public key: a public key plus a chain code, enough to derive every child public key beneath it.'],
+  ['Zero-knowledge proof', 'A proof that a statement is true which reveals nothing else, such as the secret that makes it true.'],
+].map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
+}
+/* links into a folded Expert part open it */
+const openTarget = () => { const d = document.getElementById(location.hash.slice(1)); if (d && d.tagName === 'DETAILS') d.open = true; };
+addEventListener('hashchange', openTarget); openTarget();
+if (new URLSearchParams(location.search).has('selfcheck')) document.head.append(Object.assign(document.createElement('script'), { src: 'test/selfcheck.js' }));
