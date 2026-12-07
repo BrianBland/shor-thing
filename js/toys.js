@@ -102,7 +102,7 @@ function drawECDSA() {
   const ok = X && X[0] % TN === r;
   o += `<br><br><b>Verifying</b> (uses only public key (${Q[0]}, ${Q[1]}))<br>z′ = ${z2}, w = s⁻¹ = ${w}, u₁ = z′w = ${u1}, u₂ = rw = ${u2}<br>u₁·G + u₂·PublicKey = ${X ? `(${X[0]}, ${X[1]})` : 'point at infinity'} → x mod 79 = ${X ? X[0] % TN : '—'}<br>`;
   o += ok ? `<span class="chip s">Valid: matches r = ${r}</span>` : `<span class="chip r">Invalid: doesn't match r = ${r}</span>`;
-  if (ok && vmsg !== msg) o += `<br><span class="small warn">The edited message still verified. ${z2 === z ? 'It hashes to the same value, which happens about 1 time in 79 here' : 'It hashes to a different value, but on a curve this small a different point can give the same r'}. Neither accident happens with 256-bit numbers.</span>`;
+  if (ok && vmsg !== msg) o += `<br><span class="small warn">The edited message still verified. ${z2 === z ? 'It hashes to the same value, which happens about 1 time in 79 here' : 'It hashes to a different value, but on a curve this small a different point can give the same r'}. At full size both accidents are negligibly unlikely.</span>`;
   $('ecdsaOut').innerHTML = o;
 }
 ['msg', 'vmsg', 'nonce'].forEach(id => $(id).addEventListener('input', drawECDSA));
@@ -232,7 +232,7 @@ $('fmsg').addEventListener('input', () => falcon('sign')); falcon('sign');
 
 /* ---------- Lamport ---------- */
 let LK;
-function lampNew() { LK = [0, 1].map(() => Array.from({ length: 8 }, () => randHex(3))); LK.rev = [null, null]; lampDraw(); }
+function lampNew() { LK = [0, 1].map(() => Array.from({ length: 8 }, () => randHex(3))); LK.rev = [null, null]; LK.msg = [null, null]; lampDraw(); }
 const bits = m => { const b = C.sha256(m)[0]; return Array.from({ length: 8 }, (_, i) => (b >> (7 - i)) & 1); };
 function lampDraw() {
   let o = '<div class="h"></div>' + Array.from({ length: 8 }, (_, i) => `<div class="h">bit ${i + 1}</div>`).join('');
@@ -251,8 +251,9 @@ function lampDraw() {
   if (r2) t += `<br>Message 2 hash bits: <b class="mono">${r2.join('')}</b>. Now ${both} column${both === 1 ? ' has' : 's have'} both secrets public, so an attacker can sign any message whose hash bits match in the other columns: <b>${Math.max(0, 2 ** both - 2)}</b> new forgeable 8-bit hashes.<br><span class="small mute">At real scale: 256 bits × 2 secrets × 32 bytes = 16 KB public key and 8 KB signature, usable exactly once.</span>`;
   $('lampOut').innerHTML = t || 'Sign message 1 to reveal one secret per bit.';
 }
-$('ls1').addEventListener('click', () => { LK.rev[0] = bits($('lm1').value); lampDraw(); });
-$('ls2').addEventListener('click', () => { if (!LK.rev[0]) LK.rev[0] = bits($('lm1').value); LK.rev[1] = bits($('lm2').value); lampDraw(); });
+const lampSign = i => { LK.msg[i] = $('lm' + (i + 1)).value; LK.rev[i] = bits(LK.msg[i]); };
+$('ls1').addEventListener('click', () => { lampSign(0); lampDraw(); });
+$('ls2').addEventListener('click', () => { if (!LK.rev[0]) lampSign(0); lampSign(1); lampDraw(); });
 $('lreset').addEventListener('click', lampNew);
 lampNew();
 window.LKget = () => LK; window.lampBits = bits;
@@ -286,7 +287,7 @@ function mkDraw() {
     const [x, y] = pos(lv, i), k = lv + ':' + i, isS = sib.has(k), isP = onPath.has(k), used = lv === 0 && MK.used.has(i);
     o += `<g ${lv === 0 ? `data-leaf="${i}" style="cursor:pointer"` : ''}><rect x="${x - 34}" y="${y - 14}" width="68" height="28" rx="6" fill="${isS ? 'var(--warn)' : isP ? 'var(--green)' : 'var(--bg)'}" stroke="${used ? 'var(--risk)' : 'var(--line)'}" stroke-width="${used ? 2.5 : 1.5}"/><text x="${x}" y="${y + 4.5}" font-size="12.5" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" style="fill:${isS || isP ? '#fff' : 'var(--ink)'}">${h.slice(0, 6)}</text></g>`;
   }));
-  o += `<text x="320" y="252" text-anchor="middle" font-size="13" fill="var(--mute)">8 one-time public keys (leaves) → one public key (the root). Shown cut to 4 bytes; really 32</text>`;
+  o += `<text x="320" y="252" text-anchor="middle" font-size="13" fill="var(--mute)">8 one-time public keys (leaves) → one public key (the root). Toy hashes are shortened; real ones are 16 to 32 bytes</text>`;
   $('mkSvg').innerHTML = o;
   let t = sel < 0 ? 'No signature yet.' : `Signed with leaf ${sel}. The signature carries the one-time signature, the index ${sel}, and <b>3 sibling hashes</b> (amber). The verifier hashes up the green path and checks it reaches the root <span class="mono">${L[L.length - 1][0].slice(0, 6)}</span>. <span class="chip s">valid</span>`;
   if (MK.warn) t += `<br><span class="chip r">Leaf reused</span> That one-time key has now signed twice, which can leak enough secrets to forge (see Lamport above). A stateful signer must never let this happen, even after restoring a backup.`;

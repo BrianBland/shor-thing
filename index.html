@@ -41,7 +41,7 @@
     <p class="lede">A hash function is a blender for data. Put in anything, one word or a whole block of transactions, and out come 32 bytes that look random. The same input always gives the same output. Nobody can un-blend the output to recover the input, and nobody can find two different inputs that blend to the same output.</p>
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
-    <p>Type below. Each square is one of the 256 output bits of SHA-256. Change a single letter and about half the squares flip, with no pattern to which ones. That behaviour is called the avalanche effect. It is one property a good hash needs. The security claim itself comes from analysis: after decades of attacks on SHA-256, nobody has found a better way to hit a particular output than guessing inputs.</p>
+    <p>Type below. Each square is one of the 256 output bits of SHA-256. Change a single letter and about half the squares flip, with no pattern to which ones. That behaviour is called the avalanche effect. It is one property a good hash needs. The security claim itself comes from analysis: after decades of attacks on SHA-256, nobody has found a way to hit a particular output on an ordinary computer that beats guessing inputs.</p>
     <div class="lab even">
       <div class="ctl">
         <label for="avIn">Input</label><input type="text" id="avIn" value="send 1 ETH to alice" style="width:100%">
@@ -70,10 +70,10 @@
       <thead><tr><th>Attack on an n-bit hash</th><th>Classical cost</th><th>Quantum cost</th><th>For n = 256</th></tr></thead>
       <tbody>
         <tr><td>Preimage: find an input for a given output</td><td>2<sup>n</sup></td><td>2<sup>n/2</sup> with <a href="#grover">Grover</a></td><td>2<sup>128</sup> quantum steps: out of reach</td></tr>
-        <tr><td>Collision: find any two inputs that match</td><td>2<sup>n/2</sup></td><td>2<sup>n/3</sup> on paper (Brassard, Høyer, Tapp), but it needs 2<sup>n/3</sup> of quantum memory; with realistic hardware costs it does not beat classical parallel search</td><td>about 2<sup>85</sup> queries on paper; by current cost estimates, no practical gain over 2<sup>128</sup></td></tr>
+        <tr><td>Collision: find any two inputs that match</td><td>2<sup>n/2</sup></td><td>2<sup>n/3</sup> queries on paper (Brassard, Høyer, Tapp), using a lookup table of 2<sup>n/3</sup> entries. Whether that beats classical parallel search in total cost depends on the hardware model</td><td>about 2<sup>85</sup> queries: not practical either</td></tr>
       </tbody>
     </table>
-    <p>So a 256-bit hash keeps roughly 128 bits of security against a quantum attacker for preimages, and the collision attack is not known to be practical. Hashes are the part of the stack that survives, and <a href="#hash">hash-based signatures</a> are built from nothing else.</p>
+    <p>So a 256-bit hash keeps roughly 128 bits of security against a quantum attacker for preimages, and neither collision attack is practical at this size. Hashes are the part of the stack that survives, and <a href="#hash">hash-based signatures</a> are built from nothing else.</p>
     <p><b>Two details that trip people up.</b> Ethereum's Keccak-256 is the original Keccak submission, with different padding from the SHA3-256 that NIST standardized, so the two give different outputs. And SHA-256 uses the Merkle–Damgård construction, which allows length-extension attacks if you build a MAC as H(key ‖ message); Keccak's sponge construction does not have that problem.</p>
   </div></details>
 </div></section>
@@ -130,7 +130,7 @@
     </div>
   </div>
     <h3>2. The same rule on a grid of whole numbers</h3>
-    <p>Real cryptography uses whole numbers that wrap around at a prime <i>p</i>, like hours on a clock ("mod <i>p</i>"). The smooth curve turns into a scatter of points, and the hop rule still works. With p = 97 the toy curve has 79 points. Slide the private key and watch k·G jump around. There is no visible pattern to follow home. The security claim itself is that decades of work have found no fast way back.</p>
+    <p>Real cryptography uses whole numbers that wrap around at a prime <i>p</i>, like hours on a clock ("mod <i>p</i>"). The smooth curve turns into a scatter of points, and the hop rule still works. With p = 97 the toy curve has 79 points. Slide the private key and watch k·G jump around. There is no visible pattern to follow home. The security claim itself is that decades of work have found no fast way back on an ordinary computer.</p>
   <div class="lab">
     <div class="fig"><svg id="ffSvg" viewBox="0 0 420 420" role="img" aria-label="Points of y squared equals x cubed plus 7 modulo 97, with the walk G, 2G, up to kG"></svg></div>
     <div class="ctl">
@@ -195,7 +195,7 @@
   </div>
   </div></details>
   <details class="deep"><summary><span class="lv l3">Expert</span> The algebra behind the reused-nonce attack</summary><div>
-    <p>A signature satisfies s = nonce⁻¹ · (z + r·d), where z is the message hash and d the private key. Two signatures with the same nonce share the same r, which leaves two linear equations in two unknowns (nonce and d). This is how Sony's PlayStation 3 signing key leaked in 2010 and how Android Bitcoin wallets were drained in 2013. Wallets now derive the nonce from the key and message (RFC 6979), so two different messages never share one and nothing depends on a random number generator.</p>
+    <p>A signature satisfies s = nonce⁻¹ · (z + r·d), where z is the message hash and d the private key. Two signatures with the same nonce share the same r, which leaves two linear equations in two unknowns (nonce and d). This is how Sony's PlayStation 3 signing key leaked in 2010 and how Android Bitcoin wallets were drained in 2013. Wallets now derive the nonce from the key and message (RFC 6979), so signing no longer needs fresh randomness, and two different messages sharing a nonce is negligibly unlikely.</p>
     <div class="row"><button type="button" id="reuse">Run the algebra on the slider key</button></div>
     <div class="out" id="reuseOut" aria-live="polite"></div>
   </div></details>
@@ -447,7 +447,7 @@
     <p><b>"Harvest now, decrypt later"</b> is a different problem. It's about encryption: someone records encrypted traffic today and decrypts it once they have a quantum computer. That is why browsers already use post-quantum key exchange. It doesn't apply to signatures in the same way: there is nothing to decrypt, and a transaction that is already in the chain stays there. (Signed documents that must be trusted for decades are a separate concern.) It doesn't apply to chain data either, which is public anyway. It does apply to private traffic around a chain: RPC requests, key-management systems, internal services.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> Why every active Ethereum-style account is exposed</summary><div>
-    <p>An Ethereum-style transaction carries 65 bytes of signature (r, s and a recovery value) and no public key. Nodes recover the public key from the signature (ecrecover) and hash it to get the sender address. So one signed transaction, or one signed off-chain message such as a permit, is enough for anyone to compute the account's public key. Accounts are reused by design, so the Bitcoin habit of "a fresh address for every payment" doesn't help here.</p>
+    <p>An Ethereum-style transaction carries a signature (r, s and a recovery value: 65 bytes in the usual compact form) and no public key. Nodes recover the public key from the signature and the transaction hash (ecrecover), then hash it to get the sender address. So one signed transaction, or one signed off-chain message such as a permit, is enough for anyone to compute the account's public key. Accounts are reused by design, so the Bitcoin habit of "a fresh address for every payment" doesn't help here.</p>
     <p>Smart-contract accounts decide for themselves what counts as a valid signature. If the owner is an ECDSA key or a passkey, the account is as exposed as that key, but the owner can be changed without changing the address. Plain accounts have no such option, which is why a migration path for them needs protocol support.</p>
   </div></details>
 </div></section>
@@ -581,7 +581,7 @@
       <li><b>SIS</b> (short integer solution): find a short non-zero vector x with A·x = 0 mod q. Forging an ML-DSA or FN-DSA signature means solving a problem of this kind.</li>
       <li><b>LWE</b>: recover s from b = A·s + e mod q with small e. Recovering an ML-DSA or ML-KEM private key means solving this.</li>
     </ul>
-    <p>SIS and LWE are at least as hard on average as approximate SVP is in the worst case (Ajtai 1996; Regev 2005, by a quantum reduction), so an attack that works on random instances would also solve the hardest cases of that problem. (The proofs are for plain lattices and particular parameters; the structured versions in the standards have similar but weaker results.) The best known attacks use lattice reduction (BKZ) with sieving and cost about 2<sup>0.292·β</sup> classically, where β is the block size the attack needs; the usual quantum estimate brings the exponent to about 0.265·β, and other assumptions about quantum memory give slightly different numbers. That's a small constant-factor gain in the exponent, nothing like Shor.</p>
+    <p>SIS and LWE are at least as hard on average as certain approximate lattice problems (GapSVP, SIVP) are in the worst case (Ajtai 1996; Regev 2005, by a quantum reduction), so an attack that works on random instances would also solve the hardest cases of those problems. (The proofs are for plain lattices and particular parameters; the structured versions in the standards have similar but weaker results.) The best known attacks use lattice reduction (BKZ) with sieving and cost about 2<sup>0.292·β</sup> classically, where β is the block size the attack needs; the usual quantum estimate brings the exponent to about 0.265·β, and other assumptions about quantum memory give slightly different numbers. That's a small constant-factor gain in the exponent, nothing like Shor.</p>
     <p><b>Why "module" and "ring".</b> Plain LWE needs matrices with millions of entries. The standards replace numbers with polynomials modulo xⁿ + 1, so one polynomial does the work of n rows. That shrinks keys from megabytes to about a kilobyte and makes multiplication fast (the number-theoretic transform). The cost is extra algebraic structure, which is the main thing cryptanalysts keep probing.</p>
     <p><b>Babai rounding</b> is the name of the round-each-coefficient method in the first toy.</p>
   </div></details>
@@ -630,7 +630,7 @@
       </tbody>
     </table></div>
     <p><b>The ring.</b> Polynomials of degree below 256 with coefficients mod q = 8,380,417, multiplied modulo x²⁵⁶ + 1. q is chosen so the number-theoretic transform applies, which makes multiplication about as cheap as addition.</p>
-    <p><b>Verification.</b> Check that z is within its bound, then compute A·z − c·t₁·2ᵈ, where t₁ is the high part of t, which is all the public key carries. That equals A·y − c·s₂ plus a small error from the dropped low bits of t. The signer has already thrown away attempts where c·s₂ could change the high bits, and the signature includes a short "hint" that corrects for the dropped bits. So the verifier recovers the same high bits the signer hashed, and hashing them with the message must give back c.</p>
+    <p><b>Verification.</b> Check that z is within its bound, then compute A·z − c·t₁·2ᵈ, where t₁ is the high part of t, the only part of t the public key carries. That equals A·y − c·s₂ plus a small error from the dropped low bits of t. The signer has already thrown away attempts where c·s₂ could change the high bits, and the signature includes a short "hint" that corrects for the dropped bits. So the verifier recovers the same high bits the signer hashed, and hashing them with the message must give back the challenge. (In the standard, the signature carries a short seed c̃ that c is expanded from, and c̃ is what the hash must reproduce.)</p>
     <p><b>Size tricks.</b> A is expanded from a 32-byte seed. The low bits of t are dropped from the public key, and the hint makes up for them.</p>
     <p><b>Randomness.</b> ML-DSA is "hedged" by default: the mask y is derived from the private key, the message and fresh randomness together. If the random number generator fails it degrades to deterministic signing, which is still safe. Compare ECDSA, where a repeated nonce gives away the key.</p>
     <p><b>Things an integrator will hit.</b> Signing time varies with the number of attempts. ML-DSA has no way to recover the public key from a signature, so the public key has to be sent or stored. FIPS 204 also defines a pre-hash variant (HashML-DSA) and a context string; they are not interchangeable with plain ML-DSA, and both sides have to agree on which is in use.</p>
@@ -775,8 +775,8 @@
     </div>
   </div>
     <h3>4. SLH-DSA: make the tree so big you never need to remember</h3>
-    <p>SLH-DSA (SPHINCS+) removes the bookkeeping. Its tree has about 2⁶⁴ leaves, so the signer picks one at random each time and keeps no count. A tree that large can't be built, so it's a tree of trees: each small tree signs the roots of the ones below, and only the path being used is ever computed. At the bottom, a few-time scheme called FORS signs the message and tolerates the occasional repeat.</p>
-    <p>The private key is just a few seeds: 64 bytes for the smallest parameter sets. Nothing is stored. Every signature rebuilds the subtrees on its path from the seeds, which is about two million hash calls for the smallest parameter set. Verifying only walks one path: a few thousand hashes.</p>
+    <p>SLH-DSA (SPHINCS+) removes the bookkeeping. Its tree has between 2⁶³ and 2⁶⁸ leaves, depending on the parameter set, and a hash of the message picks which one to use, so the signer keeps no count. A tree that large can't be built, so it's a tree of trees: each small tree signs the roots of the ones below, and only the path being used is ever computed. At the bottom, a few-time scheme called FORS signs the message. Different messages can land on the same FORS key, and the parameters are chosen so that this stays safe for up to 2⁶⁴ signatures.</p>
+    <p>The private key is 64 bytes for the smallest parameter sets: three seeds and a copy of the public root. The signer keeps no record of which leaves it has used. Every signature rebuilds the subtrees on its path from the seeds, which is about two million hash calls for the smallest parameter set. Verifying only walks one path: a few thousand hashes.</p>
   <div class="lab">
     <div class="fig"><svg id="spxSvg" viewBox="0 0 640 300" role="img" aria-label="SPHINCS plus hypertree with three layers and a FORS layer, one path highlighted"></svg></div>
     <div class="ctl">
@@ -856,7 +856,7 @@
     <ul class="defs">
       <li><b>Native verification.</b> Checking a lattice signature in contract bytecode costs far more gas than a built-in routine would, so chains add precompiles or new transaction types that verify natively.</li>
       <li><b>Key registries.</b> Store a large public key once and refer to it afterwards by a short hash or index.</li>
-      <li><b>Smart accounts.</b> A contract wallet (ERC-4337 style) checks signatures in code, so it can switch to a post-quantum scheme without changing address. EIP-7702 delegation alone isn't enough: the account's original ECDSA key still works and can replace the delegation.</li>
+      <li><b>Smart accounts.</b> A contract wallet (ERC-4337 style) checks signatures in code. If that code can be upgraded, or already supports a post-quantum scheme, the wallet can switch without changing address. EIP-7702 delegation alone isn't enough: the account's original ECDSA key still works and can replace the delegation.</li>
       <li><b>Hybrid signatures.</b> Require an elliptic-curve signature and a post-quantum one together during the transition, so a flaw in the newer scheme alone isn't fatal.</li>
       <li><b>Aggregation.</b> Replace many signatures in a block with one proof that they were all valid. See <a href="#research">research to watch</a>.</li>
       <li><b>Crypto agility.</b> Tag keys and signatures with a scheme identifier so the next change is a configuration change.</li>
@@ -879,7 +879,7 @@
     <p>That kind of proof is a <b>zero-knowledge proof</b>: it shows a statement is true and reveals nothing else. The kind that stays safe against quantum computers is the STARK, covered in the next section. The claim has three parts.</p>
   <div class="claim">
     <div><b>Public</b><br>The frozen address A, the derivation path, and the new post-quantum key that takes over.</div>
-    <div><b>Private witness</b><br>The seed phrase, or a key high enough in the tree that the attacker can't have reached it. Never leaves the prover's device.</div>
+    <div><b>Private witness</b><br>The seed phrase, and its passphrase if one was used. Never leaves the prover's device.</div>
     <div><b>Statement</b><br>"Some seed, run through PBKDF2 → HMAC-SHA512 steps → k·G → Keccak-256, gives A."</div>
   </div>
     <p>The new key must be part of what's proven. Otherwise someone watching the mempool could copy the proof and attach their own key.</p>
@@ -887,7 +887,7 @@
   <details class="deep"><summary><span class="lv l3">Expert</span> Proposals and limits</summary><div>
     <p><b>Ethereum.</b> Vitalik Buterin's 2024 sketch for an emergency fork: roll back to before large-scale thefts, disable ECDSA for plain accounts, and let owners take over their account with a STARK proving knowledge of the seed behind the address.</p>
     <p><b>Bitcoin.</b> BIP-360 proposes an output type like Taproot without the exposed key path. Proposals to sunset legacy signatures have discussed the same seed-proof rescue for wallets derived with BIP-32.</p>
-    <p><b>Limits.</b> It can't help keys that didn't come from a seed, or seeds that have leaked. Proving the 2,048 rounds of PBKDF2 at the top of the tree is expensive, so some designs start the proof lower down. That is only safe above everything the attacker could have computed: if the account's xpub was ever shared, the attacker can get the account key itself, so the proof has to start above it. And it only works if the chain acts before the attacker does, or can roll back afterwards.</p>
+    <p><b>Limits.</b> It can't help keys that didn't come from a seed, or seeds that have leaked. Proving the 2,048 rounds of PBKDF2 at the top of the tree is expensive, so a protocol could instead accept a proof that starts from a key lower in the tree. It would have to fix which level it accepts, and that level must be above anything an attacker could have computed. If an account's xpub was ever shared, the attacker can get the account key itself, so a protocol that accepted proofs starting at the account key would let the attacker pass too. And it only works if the chain acts before the attacker does, or can roll back afterwards.</p>
   </div></details>
 </div></section>
 
@@ -915,7 +915,7 @@
     <div class="out" id="friOut" aria-live="polite"></div>
   </div>
     <h3>3. Spot checks</h3>
-    <p>The verifier opens a few random positions and checks each fold. Stretching is what makes a handful of checks enough: two different stretched tables disagree in most positions, so a cheat can't be tucked into one cell where the verifier is unlikely to look.</p>
+    <p>The verifier opens a few random positions and checks each fold. Stretching is what makes a handful of checks enough. Two different valid stretched tables disagree in at least three quarters of their positions (for a 4× stretch), so a cheat can't hide in one position. To pass the folding test, the prover's table has to be close to a valid one, and a valid table for a wrong computation fails the rule checks almost everywhere it is opened. The toy uses that 75% figure as a simplified model; it is not a real soundness calculation.</p>
   <div class="lab even">
     <div class="ctl">
       <label for="tbad">Rows faked: <b id="tbadv"></b></label><input type="range" id="tbad" min="1" max="16" value="1">

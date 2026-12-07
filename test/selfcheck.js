@@ -46,7 +46,7 @@
   check('period', done('period'), $('spOut').textContent.slice(0, 80));
   for (let i = 0; i < 12; i++) click('shM'); check('shor measure', /Measured/.test($('shOut').textContent));
   {
-    // the plotted distribution must equal a brute-force Fourier transform, including when r does not divide Q
+    // the measurement probabilities must equal a brute-force Fourier transform, including when r does not divide Q
     set('shN', 21); const S = window.SH; for (let i = 0; i < 200 && S.Q % S.r === 0; i++) click('shA');   // need a period that does not divide Q
     const { Q, r, P } = S; let worst = 0, total = 0;
     for (let k = 0; k < Q; k++) {
@@ -54,7 +54,7 @@
       for (let x0 = 0; x0 < r; x0++) { let re = 0, im = 0; for (let x = x0; x < Q; x += r) { const t = 2 * Math.PI * k * x / Q; re += Math.cos(t); im += Math.sin(t); } p += (re * re + im * im) / (Q * Q); }
       worst = Math.max(worst, Math.abs(p - P[k])); total += P[k];
     }
-    check('shor: distribution matches brute force', Q % r !== 0 && worst < 1e-9 && Math.abs(total - 1) < 1e-9, `N=21 r=${r} Q=${Q} worst=${worst.toExponential(1)}`);
+    check('shor: probabilities match brute force', Q % r !== 0 && worst < 1e-9 && Math.abs(total - 1) < 1e-9, `N=21 r=${r} Q=${Q} worst=${worst.toExponential(1)}`);
     // k = 40 of 512 with a = 2 suggests 12, a multiple of the true period 6: it must be reduced, not reported as "21 x 1"
     S.a = 2; S.r = 6; S.P = new Float64Array(Q); S.P[40] = 1; click('shM');
     const out = $('shOut').textContent;
@@ -101,6 +101,12 @@
 
   for (let i = 0; i < 12 && !done('lamport'); i++) { $('lm2').value = 'vote no ' + i; click('ls1'); click('ls2'); click('lfAuto'); }
   check('lamport', done('lamport'), $('lfOut').textContent.slice(0, 70));
+  // "already signed" is judged against what was signed, not against whatever is in the input boxes now
+  $('lm1').value = 'vote yes'; $('lm2').value = 'vote no'; click('ls1'); click('ls2'); $('lm1').value = 'edited afterwards'; $('lfIn').value = 'vote yes'; click('lfTry');
+  check('lamport: a signed message stays signed after its input is edited', /already signed/.test($('lfOut').textContent), $('lfOut').textContent.slice(0, 50));
+  $('lfIn').value = 'edited afterwards'; click('lfTry');
+  check('lamport: an unsigned message is not reported as signed', !/already signed/.test($('lfOut').textContent), $('lfOut').textContent.slice(0, 50));
+  $('lm1').value = 'vote yes';
   set('wd', 9); click('mkNext'); click('spxGo'); check('winternitz/merkle/sphincs render', $('wOut').textContent.length > 20 && /leaf/.test($('mkOut').textContent) && $('spxOut').textContent.length > 20);
 
   $('pkGuess').value = 100; click('pkGo'); check('pack', done('pack') && /^17 fit/.test($('pkOut').textContent), $('pkOut').textContent.slice(0, 30));
