@@ -538,7 +538,7 @@ quiz($('nmQuiz'), [
     if (g === s) { $('mdGame').innerHTML = `<span class="chip r">Secret recovered</span> s = ${s}. In the real scheme s is a vector of small polynomials, and the same shift shows up in every coefficient. Now tick the rule and sign again.`; solve('mldsa'); }
     else $('mdGame').textContent = 'Not it. In the c = +1 chart, the lowest value is s − 20 and the highest is s + 20.';
   });
-  fresh();
+  fresh(); run();   // start with the rule on, as ML-DSA does, so the figure is not empty on load
 })();
 
 /* ---------- ML-KEM: one bit through noise ---------- */
