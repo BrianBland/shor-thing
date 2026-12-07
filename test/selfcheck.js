@@ -28,6 +28,11 @@
   check('hd', done('hd') && /5 of 5/.test($('hdOut').textContent));
   click('hdReset'); click(document.querySelector('[data-pub="m"]'));
   check('hd: master pub is not attackable', /can't see/.test($('hdOut').textContent));
+  // Reset must cancel a propagation that is still animating (only observable when animations really run)
+  if (!still) {
+    click('hdReset'); set('hdXpub', true); click(document.querySelector('[data-pub="c2"]')); await sleep(500); click('hdReset'); await sleep(2500);
+    check('hd: reset cancels a running attack', !$('hdSvg').innerHTML.includes('stroke-dasharray="7 4"') && /right now/.test($('hdOut').textContent), $('hdOut').textContent.slice(0, 60));
+  }
 
   click('crack'); click('reuse'); check('brute force and nonce algebra', /Found k/.test($('crackOut').textContent) && /recovered/.test($('reuseOut').textContent));
   click('stPlay'); check('stack', $('stOut').textContent.includes('Wallet') && $('stTable').rows.length === 10);
@@ -40,6 +45,22 @@
   for (let i = 0; i < 40 && !done('period'); i++) { $('spR').value = window.SH.r; click('spGo'); if (!done('period')) click('shA'); }
   check('period', done('period'), $('spOut').textContent.slice(0, 80));
   for (let i = 0; i < 12; i++) click('shM'); check('shor measure', /Measured/.test($('shOut').textContent));
+  {
+    // the plotted distribution must equal a brute-force Fourier transform, including when r does not divide Q
+    set('shN', 21); const S = window.SH; for (let i = 0; i < 200 && S.Q % S.r === 0; i++) click('shA');   // need a period that does not divide Q
+    const { Q, r, P } = S; let worst = 0, total = 0;
+    for (let k = 0; k < Q; k++) {
+      let p = 0;
+      for (let x0 = 0; x0 < r; x0++) { let re = 0, im = 0; for (let x = x0; x < Q; x += r) { const t = 2 * Math.PI * k * x / Q; re += Math.cos(t); im += Math.sin(t); } p += (re * re + im * im) / (Q * Q); }
+      worst = Math.max(worst, Math.abs(p - P[k])); total += P[k];
+    }
+    check('shor: distribution matches brute force', Q % r !== 0 && worst < 1e-9 && Math.abs(total - 1) < 1e-9, `N=21 r=${r} Q=${Q} worst=${worst.toExponential(1)}`);
+    // k = 40 of 512 with a = 2 suggests 12, a multiple of the true period 6: it must be reduced, not reported as "21 x 1"
+    S.a = 2; S.r = 6; S.P = new Float64Array(Q); S.P[40] = 1; click('shM');
+    const out = $('shOut').textContent;
+    check('shor: a multiple of the period is reduced', /r = 6\b/.test(out) && /21 = (3 × 7|7 × 3)/.test(out), out.slice(-60));
+    click('shA');
+  }
   click('ecqGo'); check('shor on curve', /Measured/.test($('ecqOut').textContent));
 
   for (let i = 0; i < 14; i++) click('grS'); check('grover', done('grover'));

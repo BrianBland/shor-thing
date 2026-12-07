@@ -143,7 +143,7 @@ function quiz(host, items, options, done) {
     const [a, b2] = picked.map(i => sigs[i]);
     if (a.r !== b2.r) { $('nrOut').innerHTML = `Those have different <i>r</i> values (${a.r} and ${b2.r}), so they used different nonces. Remember r comes from nonce·G alone.`; return; }
     const k = m((a.z - b2.z) * inv(a.s - b2.s)), key = m((a.s * k - a.z) * inv(a.r));
-    $('nrOut').innerHTML = `Both have r = ${a.r}, so both used the same nonce.<br>Message hashes: z₁ = ${a.z}, z₂ = ${b2.z}.<br>nonce = (z₁ − z₂) / (s₁ − s₂) mod 79 = <b>${k}</b><br>private key = (s₁ · nonce − z₁) / r mod 79 = <b>${key}</b> ${key === d ? '<span class="chip r">key recovered</span>' : ''}<br><span class="small mute">Two signatures and four lines of arithmetic. No quantum computer needed. <button type="button" class="ghost small" id="nrAgain">Another wallet</button></span>`;
+    $('nrOut').innerHTML = `Both have r = ${a.r}. In this wallet that means the same nonce was used twice.<br>Message hashes: z₁ = ${a.z}, z₂ = ${b2.z}.<br>nonce = (z₁ − z₂) / (s₁ − s₂) mod 79 = <b>${k}</b><br>private key = (s₁ · nonce − z₁) / r mod 79 = <b>${key}</b> ${key === d ? '<span class="chip r">key recovered</span>' : ''}<br><span class="small mute">Two signatures and four lines of arithmetic. No quantum computer needed. <button type="button" class="ghost small" id="nrAgain">Another wallet</button></span>`;
     if (key === d) solve('nonce');
     on('nrAgain', 'click', () => { $('nrOut').textContent = ''; make(); });
   });
@@ -156,9 +156,9 @@ function quiz(host, items, options, done) {
   const cx = i => 98 + 176 * i;
   const N = { m: { x: 450, y: 150, label: 'm · master key' }, acct: { x: 450, y: 220, label: "m/44'/60'/0' · account" }, chain: { x: 450, y: 290, label: '…/0 · receiving chain' } };
   for (let i = 0; i < 5; i++) N['c' + i] = { x: cx(i), y: 352, child: i };
-  let sent, xpub, shor, priv, crossed, busy;
+  let sent, xpub, shor, priv, crossed, busy, runId = 0;
   const visible = id => N[id].child !== undefined ? (xpub || sent.has(N[id].child)) : id !== 'm' && xpub;
-  function reset() { sent = new Set([0, 2]); xpub = $('hdXpub').checked = false; shor = null; priv = new Set(); crossed = new Set(); busy = false; draw(); say(); }
+  function reset() { runId++; sent = new Set([0, 2]); xpub = $('hdXpub').checked = false; shor = null; priv = new Set(); crossed = new Set(); busy = false; draw(); say(); }
   function edge(x1, y1, x2, y2, col, id, label, lx, ly) {
     const hot = crossed.has(id);
     return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${hot ? 'var(--risk)' : col}" stroke-width="${hot ? 4 : 2.2}" ${hot ? 'stroke-dasharray="7 4"' : ''} marker-end="url(#hd${hot ? 'r' : col === 'var(--safe)' ? 's' : col === 'var(--warn)' ? 'w' : 'r'})"/>` +
@@ -210,8 +210,9 @@ function quiz(host, items, options, done) {
         if (have.has('chain')) for (let i = 0; i < 5; i++) add('c' + i, 'chain>c' + i);
       }
     }
-    let k = 0;
+    let k = 0; const my = runId;
     const next = () => {
+      if (my !== runId) return;
       const [n, e] = steps[k++]; priv.add(n); if (e) crossed.add(e); draw();
       if (k < steps.length) { reduced ? next() : setTimeout(next, 380); return; }
       busy = false;
@@ -238,14 +239,14 @@ function quiz(host, items, options, done) {
 (function stack() {
   const R = 'r', S = 's', Wn = 'w';
   const ST = [
-    ['Wallet', R, 'ECDSA', 'Signs the transaction with ECDSA on secp256k1, or with a passkey on P-256.', 'With the public key, an attacker computes the private key and signs as the user.'],
+    ['Wallet', R, 'ECDSA', 'Signs the transaction with ECDSA on secp256k1. A smart wallet may instead check a passkey signature (P-256) in contract code.', 'With the public key, an attacker computes the private key and signs as the user.'],
     ['RPC connection', Wn, 'TLS', 'TLS: an elliptic-curve key exchange (often already hybrid with ML-KEM), and certificates signed with ECDSA or RSA.', 'Recorded traffic can be decrypted later if the exchange was not hybrid. Forging a certificate needs the quantum computer at connection time.'],
     ['Sequencer', R, 'ecrecover', 'Recovers the sender from each signature (ecrecover) and checks the nonce and balance.', 'It cannot tell a forged signature from a real one.'],
     ['Execution', R, 'precompiles', 'Contracts call built-in curve operations: ecrecover, P256VERIFY, BN254 pairings for SNARK verifiers, BLS12-381.', 'Every permit, multisig and on-chain proof verifier that uses them inherits the weakness.'],
     ['Block gossip', R, 'secp256k1', 'The sequencer signs each new block with a secp256k1 key. Nodes identify each other with secp256k1 keys and encrypt sessions with an elliptic-curve key exchange.', 'A forged sequencer signature lets an attacker feed nodes fake unsafe blocks until L1 data corrects them.'],
     ['State', S, 'Keccak', 'Accounts and storage are committed in a Merkle tree built with Keccak-256.', 'Nothing useful. Grover only halves the effective bits of a 256-bit hash.'],
     ['Batch to L1', R, 'ECDSA + KZG', 'The batcher posts data to Ethereum in an ECDSA-signed transaction; blob data is committed with KZG, which is built on pairings.', 'Forge batcher transactions, or open a blob commitment to different data.'],
-    ['Proofs', R, 'SNARK, TEE', 'Validity proofs are usually wrapped in a pairing-based SNARK for cheap checking on L1; TEE attestations are signed with elliptic-curve keys.', 'Forge a proof or an attestation of a state that never happened.'],
+    ['Proofs', R, 'SNARK, TEE', 'Depends on the proof system. Interactive fault proofs rely mostly on hashes. Validity proofs are usually wrapped in a pairing-based SNARK for cheap checking on L1, and TEE attestations are signed with elliptic-curve keys.', 'Where a SNARK or an attestation is used, forge one for a state that never happened.'],
     ['Ethereum L1', R, 'BLS', 'Validators sign with BLS. The rollup\'s bridge and upgrade contracts are controlled by ECDSA multisigs.', 'Forged validator signatures are a problem for Ethereum\'s own migration to solve. The multisig keys are the rollup\'s to replace.'],
   ];
   const chip = { r: ['r', 'Shor breaks it'], s: ['s', 'Holds'], w: ['w', 'Partly protected'] };
@@ -349,17 +350,17 @@ function quiz(host, items, options, done) {
     fact: ['Factoring', 'Easy to check (multiply the factors), so it is in NP. Shor puts it in BQP. No fast classical method is known after centuries of trying, so it is believed to sit outside P. RSA relies on that.'],
     ecdl: ['Discrete log (curves)', 'Finding k from k·G on an elliptic curve. Same position as factoring: in NP, in BQP because of Shor, believed outside P. Every key on today\'s chains relies on it.'],
     latt: ['Lattice problems (LWE, SIS)', 'In NP. No quantum algorithm is known that does much better than classical ones, so they are drawn outside BQP. That is a belief backed by decades of failed attempts. It is not a theorem.'],
-    hash: ['Inverting a hash', 'In NP, since a guessed input is easy to check. Only Grover\'s square-root speed-up applies, so it stays outside BQP.'],
+    hash: ['Inverting a hash', 'In NP, since a guessed input is easy to check. The only quantum attack known is Grover\'s square-root speed-up, which still takes exponential time, so it is drawn outside BQP.'],
     sat: ['Scheduling, routing puzzles', 'The NP-complete problems: the hardest in NP. If one of them is easy, all of NP is. Quantum computers are not believed to solve them quickly.'],
     sim: ['Quantum simulation', 'Simulating quantum physics is what quantum computers were first proposed for. It is in BQP, and it may not even be in NP: there might be no short proof that an answer is right.'],
   };
   const POS = { mult: [212, 296, 'b'], fact: [320, 270, 'r'], ecdl: [320, 304, 'r'], latt: [300, 170, 'r'], hash: [130, 170, 'r'], sat: [190, 82, 'r'], sim: [558, 296, 'b'] };
   const SC = [
     ['Mainstream belief', {}, {}, 'Quantum computers solve some problems that ordinary ones can\'t (the part of BQP outside P), including the two that today\'s public-key cryptography rests on. They don\'t solve everything in NP. Post-quantum schemes are built from problems in the part of NP that is believed to be outside BQP.'],
-    ['What if P = BQP?', { P: [285, 300, 165, 60], BQP: [285, 300, 165, 60] }, { fact: [200, 284, 'r'], sim: [330, 284, 'r'], mult: [285, 304, 'b'], ecdl: [196, 344, 'r'] }, '<b>Quantum computers would give no real speed-up.</b> That sounds reassuring and isn\'t: factoring and elliptic-curve discrete log are in BQP, so they would be in P. Ordinary laptops could then break RSA and every elliptic-curve key, with no quantum hardware needed. Lattice and hash-based schemes would be unaffected by this alone. Most researchers consider it unlikely, but nothing rules it out, because nobody has proved that factoring is hard for ordinary computers.'],
-    ['What if lattices fall?', {}, { latt: [330, 242, 'r'] }, '<b>Someone finds a fast quantum algorithm for LWE.</b> ML-DSA, ML-KEM and FN-DSA all break together, because they rest on closely related problems. SLH-DSA is untouched, since it needs only a hash function. That is why NIST standardized a hash-based signature as well, and picked a code-based key exchange (HQC) as a second option. A claimed algorithm of this kind appeared in 2024 and was withdrawn within days when a flaw was found.'],
+    ['What if P = BQP?', { P: [285, 300, 165, 60], BQP: [285, 300, 165, 60] }, { fact: [200, 284, 'r'], sim: [330, 284, 'r'], mult: [285, 304, 'b'], ecdl: [196, 344, 'r'] }, '<b>Anything a quantum computer can do quickly, an ordinary computer could do quickly too.</b> That sounds reassuring and isn\'t: factoring and elliptic-curve discrete log are in BQP, so they would be in P. Fast classical attacks on RSA and elliptic-curve keys would exist, with no quantum hardware needed. The equality alone doesn\'t say how practical they would be. Lattice and hash-based schemes would be unaffected by this alone. Most researchers consider it unlikely, but nothing rules it out, because nobody has proved that factoring is hard for ordinary computers.'],
+    ['What if lattices fall?', {}, { latt: [330, 242, 'r'] }, '<b>Someone finds a fast quantum algorithm for the lattice problem behind the standards.</b> ML-KEM and ML-DSA rest on the same problem (module-LWE) and would fall together. FN-DSA uses a different kind of lattice (NTRU), so it might not fall with them, but it would be under suspicion. SLH-DSA is untouched, since it needs only a hash function. That is why NIST standardized a hash-based signature as well, and picked a code-based key exchange (HQC) as a second option. A claimed algorithm of this kind appeared in 2024 and was withdrawn within days when a flaw was found.'],
     ['What if NP ⊆ BQP?', { BQP: [305, 200, 300, 195] }, {}, '<b>Quantum computers could solve everything that is easy to check.</b> Recovering any key from its public key is such a problem, and so is inverting any hash. No public-key scheme of any kind would survive, post-quantum ones included. The evidence is against this: for plain search with no structure, Grover\'s square root is provably the best a quantum computer can do.'],
-    ['What if P = NP?', { P: [285, 196, 257, 163], BQP: [305, 200, 300, 195] }, {}, '<b>Finding answers would be as easy as checking them, on any computer.</b> All cryptography that depends on a hard problem would be gone, with or without quantum computers. Almost no one expects this, and it is the most famous open problem in computer science.'],
+    ['What if P = NP?', { P: [285, 196, 265, 170], BQP: [305, 200, 300, 195] }, {}, '<b>Finding answers would be as easy as checking them, on any computer.</b> All cryptography that depends on a hard problem would be gone, with or without quantum computers. Almost no one expects this, and it is the most famous open problem in computer science.'],
   ];
   const xy = d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.slice(0, 2)])), side = d => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v[2]]));
   let cur = { e: JSON.parse(JSON.stringify(BASE)), d: xy(POS) }, POS_SIDE = side(POS), sel = 0, dot = null, anim = 0;
@@ -377,7 +378,7 @@ function quiz(host, items, options, done) {
     });
     svg.innerHTML = o;
   }
-  function say() { $('ccOut').innerHTML = dot ? `<b>${DOTS[dot][0]}.</b> ${DOTS[dot][1]}` : SC[sel][3]; }
+  function say() { $('ccOut').innerHTML = dot ? `<b>${DOTS[dot][0]}.</b> ${sel ? '<span class="small mute">Where it sits in the mainstream picture:</span> ' : ''}${DOTS[dot][1]}` : SC[sel][3]; }
   function pick(i) {
     sel = i; dot = null; const from = JSON.parse(JSON.stringify(cur)), to = { e: { ...BASE, ...SC[i][1] }, d: xy({ ...POS, ...SC[i][2] }) }, id = ++anim;
     POS_SIDE = side({ ...POS, ...SC[i][2] });
@@ -407,7 +408,7 @@ quiz($('exQuiz'), [
   { q: 'An account that never sent a transaction but signed a "sign in with your wallet" message', a: 0, why: 'A signature is a signature. Whoever received that message can recover the public key from it.' },
   { q: 'A smart-contract wallet whose owner is a passkey', a: 0, why: 'The passkey\'s P-256 public key is stored in the contract, where anyone can read it. The difference is that the owner can be swapped for a post-quantum key without moving the account.' },
   { q: 'A fresh address in a wallet whose account xpub was uploaded to a tax tool', a: 0, why: 'The xpub is enough to compute the public key of every address under it. See the key-tree challenge above.' },
-  { q: 'Bitcoin sitting at an address that has never spent', a: 1, why: 'Older address types commit to a hash of the public key. Spending reveals it.' },
+  { q: 'Bitcoin in an older-style address (P2PKH or P2WPKH) that has never spent', a: 1, why: 'These address types commit to a hash of the public key. Spending reveals it.' },
   { q: 'Bitcoin in a Taproot output', a: 0, why: 'A Taproot output is a public key, so it is visible as soon as coins arrive.' },
 ], ['Public key visible', 'Hidden behind a hash'], (first, n) => { $('exOut').innerHTML = `<span class="chip s">Done</span> ${first} of ${n} right first time. The rule of thumb: if it has ever signed anything, treat the public key as known.`; solve('exposed'); });
 
@@ -421,7 +422,7 @@ quiz($('exQuiz'), [
   for (let e = 1; e <= 9; e++) o += `<line x1="70" y1="${Y(10 ** e)}" x2="870" y2="${Y(10 ** e)}" stroke="var(--line)"/><text x="62" y="${Y(10 ** e) + 4}" font-size="12" text-anchor="end" fill="var(--mute)">${['', '10', '100', '1,000', '10,000', '100,000', '1 million', '10 million', '100 million', '1 billion'][e]}</text>`;
   for (let y = 2010; y <= 2030; y += 5) o += `<text x="${X(y)}" y="362" font-size="12" text-anchor="middle" fill="var(--mute)">${y}</text>`;
   o += `<text x="70" y="22" font-size="13" fill="var(--mute)">Physical qubits (log scale)</text>`;
-  o += `<line x1="${X(2026.9)}" y1="${Y(5e5) + 12}" x2="${X(2026.9)}" y2="${Y(6100) - 4}" stroke="var(--warn)" stroke-width="2" stroke-dasharray="4 4" class="pt"/><text x="${X(2026.9) + 8}" y="${(Y(5e5) + Y(6100)) / 2 + 8}" font-size="13" font-weight="700" class="pt" style="fill:var(--warn)">the gap: 100× or more</text>`;
+  o += `<line x1="${X(2026.9)}" y1="${Y(5e5) + 12}" x2="${X(2026.9)}" y2="${Y(6100) - 4}" stroke="var(--warn)" stroke-width="2" stroke-dasharray="4 4" class="pt"/><text x="${X(2026.9) + 8}" y="${(Y(5e5) + Y(6100)) / 2 + 8}" font-size="13" font-weight="700" class="pt" style="fill:var(--warn)">the gap: about 80×</text>`;
   const line = (pts, col) => `<path class="draw" pathLength="1" d="M${pts.map(p => `${X(p[0])},${Y(p[1])}`).join('L')}" fill="none" stroke="${col}" stroke-width="3"/>` + pts.map((p, i) => `<g class="pt" style="transition-delay:${.3 + i * .25}s"><circle cx="${X(p[0])}" cy="${Y(p[1])}" r="5.5" fill="${col}"/><text x="${X(p[0]) + p[3]}" y="${Y(p[1]) + p[4]}" font-size="12.5" text-anchor="${p[5]}">${p[2]}</text></g>`).join('');
   o += line(need, 'var(--risk)') + line(built, 'var(--safe)');
   o += `<text x="${X(2011)}" y="114" font-size="13.5" font-weight="700" style="fill:var(--risk)">needed to break a key</text><text x="${X(2011)}" y="${Y(53) + 4}" font-size="13.5" font-weight="700" style="fill:var(--safe)">largest built</text>`;
@@ -600,7 +601,7 @@ quiz($('nmQuiz'), [
   const svg = $('leakSvg'), CAND = [[[5, 1], [-1, 6]], [[5, 1], [4, 7]], [[-1, 6], [6, -5]]], NAME = ['A', 'B', 'C'];
   let secret = rnd(3), seenRound = false, revealed = false, anim = 0, last = [];
   const box = (B, sc = 1, cx = 0, cy = 0) => { const [a, b] = B, h = (p, q) => `${cx + (p * a[0] + q * b[0]) / 2 * sc},${cy - (p * a[1] + q * b[1]) / 2 * sc}`; return `${h(1, 1)} ${h(1, -1)} ${h(-1, -1)} ${h(-1, 1)}`; };
-  function bell(c) {                          // exact discrete Gaussian over the lattice, centred on c: independent of any basis
+  function bell(c) {                          // bell-curve weights over nearby lattice points (cut off at distance² 200): the same for every basis. A model of the idea, not Falcon's sampler
     const w = []; let tot = 0;
     for (const p of LAT.LPTS) { const d2 = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2; if (d2 < 200) { const x = Math.exp(-d2 / 26); w.push([p, x]); tot += x; } }
     let u = Math.random() * tot; for (const [p, x] of w) { u -= x; if (u <= 0) return p; } return w[w.length - 1][0];
@@ -623,7 +624,7 @@ quiz($('nmQuiz'), [
   $('leakPicks').innerHTML = CAND.map((B, i) => `<button type="button" data-i="${i}" aria-label="Basis ${NAME[i]}"><svg viewBox="0 0 70 70" width="70" height="70" aria-hidden="true">${LAT.arrowDefs('lp' + i, 'currentColor')}<polygon points="${box(B, 4.4, 35, 35)}" fill="currentColor" fill-opacity=".15" stroke="currentColor" stroke-width="1.5"/></svg><br>Basis ${NAME[i]}</button>`).join('');
   on('leakPicks', 'click', e => {
     const b = e.target.closest('[data-i]'); if (!b) return; const i = +b.dataset.i;
-    if (!seenRound) { $('leakGame').textContent = 'Sign 600 messages in the "always the nearest" mode first, then compare the cloud with these shapes.'; return; }
+    if (!seenRound) { $('leakGame').textContent = 'Sign 600 messages in the "round in the secret basis" mode first, then compare the cloud with these shapes.'; return; }
     if (i !== secret) { $('leakGame').textContent = `Not ${NAME[i]}. Compare the slant of the cloud's edges with each shape.`; return; }
     revealed = true; if (last[1] === 'round') frame(...last);
     $('leakGame').innerHTML = `<span class="chip r">Private key identified</span> Basis ${NAME[i]}, from nothing but public signatures. Now switch to the bell-curve mode and sign again: all three bases would give the same round cloud.`; solve('leak');
@@ -636,15 +637,16 @@ quiz($('nmQuiz'), [
   function attempt(m) {
     const LK = window.LKget(), [r1, r2] = LK.rev; if (!r1 || !r2) return { err: 'Sign both messages above first.' };
     const diff = r1.filter((b, i) => b !== r2[i]).length;
-    if (diff < 2) return { err: `Those two messages' hashes differ in only ${diff} bit${diff === 1 ? '' : 's'}, so nothing new can be forged yet. Change one of the messages above and sign both again.` };
+    if (diff < 2) return { err: `Those two messages' hashes differ in only ${diff} bit${diff === 1 ? '' : 's'}, so no new hash value can be assembled from them yet. Change one of the messages above and sign both again.` };
     if (m === $('lm1').value || m === $('lm2').value) return { err: 'That message is already signed. Pick a new one.' };
     const b = window.lampBits(m), ok = b.every((v, i) => v === r1[i] || v === r2[i]), replay = b.every((v, i) => v === r1[i]) || b.every((v, i) => v === r2[i]);
-    return { b, ok: ok && !replay, need: b.map((v, i) => v === r1[i] ? 1 : v === r2[i] ? 2 : 0), diff };
+    return { b, ok: ok && !replay, replay, need: b.map((v, i) => v === r1[i] ? 1 : v === r2[i] ? 2 : 0), diff };
   }
   function show(m, r, tries) {
     if (r.err) { $('lfOut').textContent = r.err; return; }
     const bits = `<b class="mono">${r.b.join('')}</b>`;
     if (r.ok) { $('lfOut').innerHTML = `${tries ? `Found after ${tries} tries. ` : ''}"${esc(m)}" hashes to ${bits}. Every secret it needs is already public: ${r.need.map((s, i) => `bit ${i + 1} from message ${s}`).join(', ')}. <span class="chip r">forged without the key</span><br><span class="small mute">That is why a one-time key must sign once. Everything else in this section is machinery for getting many one-time keys out of one public key.</span>`; solve('lamport'); }
+    else if (r.replay) $('lfOut').innerHTML = `"${esc(m)}" hashes to ${bits}, the same 8 bits as a message that is already signed, so that signature is valid for it as it stands. That is a forgery too, but it only happens because this toy hash has 256 values. Find one that needs secrets from <i>both</i> signatures.`;
     else $('lfOut').innerHTML = `"${esc(m)}" hashes to ${bits}. It needs a secret that hasn't been revealed at bit ${r.need.indexOf(0) + 1 || '?'}. About ${2 ** r.diff - 2} of the 256 possible hashes are forgeable right now. Try another, or let the search do it.`;
   }
   on('lfTry', 'click', () => { const m = $('lfIn').value.trim(); if (m) show(m, attempt(m)); });
@@ -677,11 +679,11 @@ on('tgo', 'click', () => {
 
 /* ---------- glossary ---------- */
 $('gloss').innerHTML = [
-  ['Amplitude', 'The number a quantum state attaches to each possible outcome. Its square is the chance of that outcome. Unlike a probability it can be negative, so amplitudes can cancel.'],
+  ['Amplitude', 'The number a quantum state attaches to each possible outcome. Its size squared is the chance of that outcome. Unlike a probability it can be negative (in general it is a complex number), so amplitudes can cancel.'],
   ['Basis', 'A set of vectors whose whole-number combinations make up a lattice. Many bases describe the same lattice; short ones are useful, long ones aren\'t.'],
   ['BQP', 'The class of problems a quantum computer can solve in a reasonable time.'],
   ['Category (NIST)', 'A security level from 1 to 5, defined by comparison with breaking AES-128, SHA-256, AES-192, SHA-384 and AES-256.'],
-  ['Discrete logarithm', 'Given G and k·G, find k. The problem behind every elliptic-curve scheme. Shor\'s algorithm solves it.'],
+  ['Discrete logarithm', 'Given G and k·G, find k. The problem behind ECDSA, Schnorr, BLS and elliptic-curve key exchange. Shor\'s algorithm solves it.'],
   ['ecrecover', 'The built-in EVM operation that computes the signer\'s address from an ECDSA signature. It is why sending a transaction reveals your public key.'],
   ['Fiat–Shamir', 'Turning an interactive proof into a signature by deriving the verifier\'s challenge from a hash.'],
   ['Hybrid', 'Using a classical and a post-quantum scheme together, so the result is safe if either one holds.'],
@@ -697,7 +699,7 @@ $('gloss').innerHTML = [
   ['Rejection sampling', 'Discarding outputs that would leak the secret, and trying again. ML-DSA\'s "aborts".'],
   ['Stateful', 'A signer that must remember which one-time keys are spent (XMSS, LMS). SLH-DSA is stateless.'],
   ['Toffoli gate', 'A three-qubit gate. Counting them is the usual way to cost a quantum algorithm.'],
-  ['xpub', 'Extended public key: a public key plus a chain code, enough to derive every child public key beneath it.'],
+  ['xpub', 'Extended public key: a public key plus a chain code, enough to derive the public key of every descendant reached by normal (non-hardened) steps.'],
   ['Zero-knowledge proof', 'A proof that a statement is true which reveals nothing else, such as the secret that makes it true.'],
 ].map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
 }

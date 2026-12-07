@@ -23,7 +23,7 @@
     <li><a href="#p3"><b>3. Q-day</b>Which keys are exposed, and how far away the machines are.</a></li>
     <li><a href="#p4"><b>4. Post-quantum cryptography</b>ML-DSA, ML-KEM, FN-DSA and SLH-DSA, and what they cost a chain.</a></li>
   </ol>
-  <p class="small mute">Unofficial explainer. It is not a Base roadmap and not security advice. Base has said it will start with NIST-standardized post-quantum signatures (<a href="https://www.base.org/blog/post-quantum-roadmap">announcement</a>); this page explains those standards and the ideas behind them.</p>
+  <p class="small mute">Unofficial explainer. It is not a Base roadmap and not security advice. In a post dated 4 December 2026, Base said it will start with NIST-standardized post-quantum signatures (<a href="https://www.base.org/blog/post-quantum-roadmap">announcement</a>); this page explains those standards and the ideas behind them.</p>
 </div></header>
 
 <nav class="nav" aria-label="Parts"><div class="scroll">
@@ -41,7 +41,7 @@
     <p class="lede">A hash function is a blender for data. Put in anything, one word or a whole block of transactions, and out come 32 bytes that look random. The same input always gives the same output. Nobody can un-blend the output to recover the input, and nobody can find two different inputs that blend to the same output.</p>
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
-    <p>Type below. Each square is one of the 256 output bits of SHA-256. Change a single letter and about half the squares flip, with no pattern to which ones. That behaviour is called the avalanche effect, and it's why the only known way to hit a particular output is to keep guessing inputs.</p>
+    <p>Type below. Each square is one of the 256 output bits of SHA-256. Change a single letter and about half the squares flip, with no pattern to which ones. That behaviour is called the avalanche effect. It is one property a good hash needs. The security claim itself comes from analysis: after decades of attacks on SHA-256, nobody has found a better way to hit a particular output than guessing inputs.</p>
     <div class="lab even">
       <div class="ctl">
         <label for="avIn">Input</label><input type="text" id="avIn" value="send 1 ETH to alice" style="width:100%">
@@ -70,10 +70,10 @@
       <thead><tr><th>Attack on an n-bit hash</th><th>Classical cost</th><th>Quantum cost</th><th>For n = 256</th></tr></thead>
       <tbody>
         <tr><td>Preimage: find an input for a given output</td><td>2<sup>n</sup></td><td>2<sup>n/2</sup> with <a href="#grover">Grover</a></td><td>2<sup>128</sup> quantum steps: out of reach</td></tr>
-        <tr><td>Collision: find any two inputs that match</td><td>2<sup>n/2</sup></td><td>2<sup>n/3</sup> on paper (Brassard, Høyer, Tapp), but it needs 2<sup>n/3</sup> of quantum memory; with realistic hardware costs it does not beat classical parallel search</td><td>about 2<sup>128</sup> either way</td></tr>
+        <tr><td>Collision: find any two inputs that match</td><td>2<sup>n/2</sup></td><td>2<sup>n/3</sup> on paper (Brassard, Høyer, Tapp), but it needs 2<sup>n/3</sup> of quantum memory; with realistic hardware costs it does not beat classical parallel search</td><td>about 2<sup>85</sup> queries on paper; by current cost estimates, no practical gain over 2<sup>128</sup></td></tr>
       </tbody>
     </table>
-    <p>So a 256-bit hash keeps roughly 128 bits of security against a quantum attacker. Hashes are the part of the stack that survives, and <a href="#hash">hash-based signatures</a> are built from nothing else.</p>
+    <p>So a 256-bit hash keeps roughly 128 bits of security against a quantum attacker for preimages, and the collision attack is not known to be practical. Hashes are the part of the stack that survives, and <a href="#hash">hash-based signatures</a> are built from nothing else.</p>
     <p><b>Two details that trip people up.</b> Ethereum's Keccak-256 is the original Keccak submission, with different padding from the SHA3-256 that NIST standardized, so the two give different outputs. And SHA-256 uses the Merkle–Damgård construction, which allows length-extension attacks if you build a MAC as H(key ‖ message); Keccak's sponge construction does not have that problem.</p>
   </div></details>
 </div></section>
@@ -130,7 +130,7 @@
     </div>
   </div>
     <h3>2. The same rule on a grid of whole numbers</h3>
-    <p>Real cryptography uses whole numbers that wrap around at a prime <i>p</i>, like hours on a clock ("mod <i>p</i>"). The smooth curve turns into a scatter of points, and the hop rule still works. With p = 97 the toy curve has 79 points. Slide the private key and watch k·G jump around. There is no pattern to follow home, and that is the entire security argument.</p>
+    <p>Real cryptography uses whole numbers that wrap around at a prime <i>p</i>, like hours on a clock ("mod <i>p</i>"). The smooth curve turns into a scatter of points, and the hop rule still works. With p = 97 the toy curve has 79 points. Slide the private key and watch k·G jump around. There is no visible pattern to follow home. The security claim itself is that decades of work have found no fast way back.</p>
   <div class="lab">
     <div class="fig"><svg id="ffSvg" viewBox="0 0 420 420" role="img" aria-label="Points of y squared equals x cubed plus 7 modulo 97, with the walk G, 2G, up to kG"></svg></div>
     <div class="ctl">
@@ -181,10 +181,10 @@
   <details class="deep" id="toolkit"><summary><span class="lv l3">Expert</span> Notation cheat sheet: mod p, a⁻¹, −P, O, k·G</summary><div>
   <div class="tk">
     <div><h3>mod p: clock arithmetic</h3><p>"mod 97" means numbers wrap around at 97, like hours on a clock: 90 + 10 = 3. Every number on the toy curve is between 0 and 96. secp256k1 does the same with a 256-bit prime, so all values fit in 32 bytes.</p></div>
-    <div><h3>H(·): a hash function</h3><p>Turns any input into a fixed-size fingerprint (32 bytes for SHA-256 or Keccak-256). Easy to compute; infeasible to run backward or to find two inputs with the same output. Signatures always sign H(message), not the message itself.</p></div>
+    <div><h3>H(·): a hash function</h3><p>Turns any input into a fixed-size fingerprint (32 bytes for SHA-256 or Keccak-256). Easy to compute; infeasible to run backward or to find two inputs with the same output. ECDSA signs H(message), not the message itself. Other schemes define their own way of hashing the message in.</p></div>
     <div><h3>a⁻¹: the modular inverse (how you divide)</h3><p>Fractions don't exist mod 79, but every non-zero number has a partner that multiplies with it to give 1. That partner is a⁻¹, and dividing by a means multiplying by a⁻¹. It's found quickly with Euclid's algorithm. When ECDSA writes nonce⁻¹ or s⁻¹, this is what it means.</p>
       <div class="ctl"><div class="row"><label for="invA" style="margin:0">a</label><input type="number" id="invA" value="3" min="1" style="width:90px"><label for="invM" style="margin:0">mod</label><input type="number" id="invM" value="79" min="2" style="width:100px"></div><div class="out" id="invOut" aria-live="polite"></div></div></div>
-    <div><h3>−P: the negative of a point</h3><p>On the real curve, −(x, y) = (x, −y): the mirror image across the x-axis. Mod p, −y is p − y, so the mirror line sits halfway up at y = p/2. In point addition, the "third hit" of the line is −(P + Q); mirroring it gives P + Q. Every x has exactly two points, P and −P, which is why a compressed public key is x plus one byte saying which.</p>
+    <div><h3>−P: the negative of a point</h3><p>On the real curve, −(x, y) = (x, −y): the mirror image across the x-axis. Mod p, −y is p − y, so the mirror line sits halfway up at y = p/2. In point addition, the "third hit" of the line is −(P + Q); mirroring it gives P + Q. Every x that appears on the curve has exactly two points, P and −P, which is why a compressed public key is x plus one byte saying which.</p>
       <div class="fig" style="margin-top:8px"><svg id="negSvg" viewBox="0 0 420 300" role="img" aria-label="Toy curve points with a selected point and its negative mirrored about the line y equals 48.5"></svg></div>
       <label for="negK">Pick a point: <span id="negKv"></span></label><input type="range" id="negK" min="1" max="78" value="5"></div>
     <div><h3>O: the point at infinity</h3><p>Add P and −P and the line is vertical: there's no third point. The answer is defined as O, an extra "point at infinity" that acts as zero: P + O = P and P + (−P) = O. It's the 79th point of the toy curve and never appears as a public key.</p></div>
@@ -195,7 +195,7 @@
   </div>
   </div></details>
   <details class="deep"><summary><span class="lv l3">Expert</span> The algebra behind the reused-nonce attack</summary><div>
-    <p>A signature satisfies s = nonce⁻¹ · (z + r·d), where z is the message hash and d the private key. Two signatures with the same nonce share the same r, which leaves two linear equations in two unknowns (nonce and d). This is how Sony's PlayStation 3 signing key leaked in 2010 and how Android Bitcoin wallets were drained in 2013. Wallets now derive the nonce from the key and message (RFC 6979) so it can't repeat.</p>
+    <p>A signature satisfies s = nonce⁻¹ · (z + r·d), where z is the message hash and d the private key. Two signatures with the same nonce share the same r, which leaves two linear equations in two unknowns (nonce and d). This is how Sony's PlayStation 3 signing key leaked in 2010 and how Android Bitcoin wallets were drained in 2013. Wallets now derive the nonce from the key and message (RFC 6979), so two different messages never share one and nothing depends on a random number generator.</p>
     <div class="row"><button type="button" id="reuse">Run the algebra on the slider key</button></div>
     <div class="out" id="reuseOut" aria-live="polite"></div>
   </div></details>
@@ -209,7 +209,7 @@
     <p><b>Why this curve.</b> The coefficients a = 0, b = 7 and a prime just below 2²⁵⁶ make the arithmetic fast, and none of the constants are unexplained.</p>
     <p><b>ecrecover.</b> An Ethereum signature is 65 bytes (r, s, v), and the public key can be computed from it. That saves sending the key, and it means <a href="#qday">every account that has sent a transaction has published its public key</a>. The NIST post-quantum signatures have no such trick in their standard form, so the public key has to travel with the signature or be stored on chain.</p>
     <p><b>P-256 (secp256r1).</b> The curve used by passkeys, secure enclaves and most of TLS. Different constants, same math, same weakness.</p>
-    <p><b>Schnorr (BIP-340)</b> signatures are linear, so keys and signatures can be added together (MuSig2, batch verification). <b>BLS</b>, used by Ethereum validators, adds a pairing so thousands of signatures compress into one. Both rest on the same discrete-logarithm problem as ECDSA, and Shor's algorithm breaks all of them.</p>
+    <p><b>Schnorr (BIP-340)</b> signatures have a linear checking equation. That lets several signers produce one joint signature (MuSig2) and lets many signatures be checked in one batch. <b>BLS</b>, used by Ethereum validators, adds a pairing so thousands of signatures compress into one. Both rest on the same discrete-logarithm problem as ECDSA, and Shor's algorithm breaks all of them.</p>
   </div></details>
 </div></section>
 
@@ -220,7 +220,7 @@
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
     <p>This is the standard tree (BIP-39 and BIP-32) for five addresses of one account. Each key has a private half and a public half. The colour of each arrow says who can walk it backward.</p>
-    <div class="legend2"><span><i style="background:var(--safe)"></i>Hash step: nobody can reverse it, with or without a quantum computer</span><span><i style="background:var(--warn)"></i>"Normal" child step: reversible if the parent's extended public key and one child private key both leak</span><span><i style="background:var(--risk)"></i>Private to public (k·G): Shor reverses it</span></div>
+    <div class="legend2"><span><i style="background:var(--safe)"></i>Hash step: Shor doesn't apply. The only attack is guessing, and there are too many guesses</span><span><i style="background:var(--warn)"></i>"Normal" child step: reversible if the parent's extended public key and one child private key both leak</span><span><i style="background:var(--risk)"></i>Private to public (k·G): Shor reverses it</span></div>
     <div class="fig wide"><svg id="hdSvg" viewBox="0 0 900 430" role="img" aria-label="Tree of keys: seed phrase, seed, master key, account key, chain key and five address keys, with arrows coloured by whether an attacker can reverse them"></svg></div>
     <div class="game" data-game="hd">
       <div class="gh"><span class="gtag">Challenge</span><b>Take all five addresses with one run of Shor's algorithm</b></div>
@@ -232,7 +232,7 @@
       <p class="small mute">Click an address to mark it as having sent a transaction, which puts its public key on chain.</p>
       <div class="out" id="hdOut" aria-live="polite"></div>
     </div>
-    <p>Two things to take from the picture. First, an address that has never sent a transaction hides its public key behind a hash, but a shared xpub removes that cover for every address under it. Second, the green arrows near the top never fall. Whatever happens to the keys below, only the owner knows the seed. <a href="#recover">Seed-proof recovery</a> is built on that fact.</p>
+    <p>Two things to take from the picture. First, an address that has never sent a transaction hides its public key behind a hash, but a shared xpub removes that cover for every address under it. Second, Shor does nothing to the green arrows near the top. Whatever happens to the keys below, only the owner knows the seed. <a href="#recover">Seed-proof recovery</a> is built on that fact.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> The real derivation, with real values</summary><div>
     <p>The actual BIP-39 → BIP-32 → Ethereum pipeline, run in your browser on well-known public test phrases.</p>
@@ -242,7 +242,8 @@
     <label for="acct">Address index i in m/44'/60'/0'/0/i</label><input type="number" id="acct" min="0" max="99" value="0" style="width:110px">
   </div>
   <div id="pipe" aria-live="polite" style="margin:12px 0"></div>
-    <p><b>Normal child:</b> child private key = parent private key + HMAC-SHA512(chain code, parent <i>public</i> key ‖ index), mod n. Anyone holding the parent public key and chain code (together, the xpub) can compute the HMAC term, so one leaked child private key gives the parent private key by subtraction. <b>Hardened child</b> (marked '): the HMAC input is the parent <i>private</i> key, so nothing public links child to parent. Ethereum wallets use m/44'/60'/0'/0/i: three hardened steps, then two normal ones.</p>
+    <p><b>Normal child:</b> child private key = parent private key + the left half of HMAC-SHA512(chain code, parent <i>public</i> key ‖ index), mod n. The right half becomes the child's chain code. Anyone holding the parent public key and chain code (together, the xpub) can compute the HMAC term, so one leaked child private key gives the parent private key by subtraction. <b>Hardened child</b> (marked '): the HMAC input is the parent <i>private</i> key, so nothing public links child to parent. Ethereum wallets use m/44'/60'/0'/0/i: three hardened steps, then two normal ones.</p>
+    <p><b>How strong are the hash steps?</b> Guessing is sped up by Grover, which halves the bit count. A 12-word phrase has 128 bits of entropy, so a quantum search needs about 2⁶⁴ rounds, one after another, each running the full 2,048-round derivation. That is far beyond any machine discussed on this page, but it is the thinnest margin here, and a 24-word phrase doubles it. An Ethereum address is 160 bits of hash, so finding some private key whose address matches takes about 2⁸⁰ quantum rounds.</p>
   </div></details>
 </div></section>
 
@@ -290,7 +291,7 @@
       <div class="out" id="qbGame" aria-live="polite"></div>
     </div>
     <h3>More qubits: the list of amplitudes doubles each time</h3>
-    <p>Two qubits have four amplitudes (for 00, 01, 10, 11). Three have eight. Each added qubit doubles the list, and a gate on one qubit updates the whole list at once. That's why ordinary computers can't simulate large quantum computers.</p>
+    <p>Two qubits have four amplitudes (for 00, 01, 10, 11). Three have eight. Each added qubit doubles the list, and a gate on one qubit updates the whole list at once. That's why ordinary computers can't simulate large quantum computers in general. (Some restricted kinds of circuit can be simulated cheaply.)</p>
     <div class="ctl"><label for="qbN">Qubits: <b id="qbNv"></b></label><input type="range" id="qbN" min="1" max="300" value="30"><div class="out" id="qbNOut" aria-live="polite"></div></div>
     <p>It's tempting to conclude that a quantum computer "tries every answer at once". It doesn't, because of the last step: measuring n qubits gives back only n ordinary bits, picked at random according to the amplitudes. An algorithm is useful only if it can arrange for nearly all the amplitude to end up on the answer you want. That takes a problem with the right kind of structure, and few problems have it.</p>
   </div>
@@ -305,7 +306,7 @@
 <section class="band" id="shor"><div class="wrap">
   <h2>Shor's algorithm: hearing the rhythm in a one-way function</h2>
   <div class="rung"><span class="lv l1">Plain</span>
-    <p class="lede">Some one-way math has a hidden rhythm. Keep hopping along an elliptic curve and you eventually come back to where you started; keep multiplying on a clock face and the results repeat. The length of that loop gives the secret away. An ordinary computer can only find the length by walking the whole loop. A quantum computer can pick it out the way your ear picks a note out of a chord. That's what Shor's algorithm does, and it breaks RSA, Diffie–Hellman and every elliptic-curve scheme.</p>
+    <p class="lede">Some one-way math has a hidden rhythm. Keep hopping along an elliptic curve and you eventually come back to where you started; keep multiplying on a clock face and the results repeat. The pattern in that repetition gives the secret away. No ordinary computer is known to find it without an enormous search. A quantum computer can pick it out the way your ear picks a note out of a chord. That's what Shor's algorithm does, and it breaks RSA, Diffie–Hellman, and the elliptic-curve signatures and key exchanges in use today.</p>
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
     <h3>1. Factoring is a rhythm problem</h3>
@@ -332,7 +333,7 @@
       <div class="out" id="spOut" aria-live="polite"></div>
     </div>
     <h3>2. The same idea breaks the toy elliptic curve</h3>
-    <p>For elliptic curves the rhythm runs in two directions. The function f(a, b) = a·G + b·PublicKey repeats along a slanted line, and the slant is the private key. After the Fourier transform, every possible measurement (u, v) lies on the line v = k·u mod 79. One measurement gives k. The grid shows all the outcomes that can occur for the public key from the <a href="#ecc">elliptic-curve section</a>.</p>
+    <p>For elliptic curves the rhythm runs in two directions. The function f(a, b) = a·G + b·PublicKey repeats along a slanted line, and the slant is the private key. After the Fourier transform, every possible measurement (u, v) lies on the line v = k·u mod 79. One measurement gives k, unless it lands on (0, 0), which says nothing; then you measure again. The grid shows all the outcomes that can occur for the public key from the <a href="#ecc">elliptic-curve section</a>.</p>
   <div class="lab">
     <div class="fig"><canvas id="ecq" width="632" height="632" role="img" aria-label="79 by 79 grid of measurement outcomes; bright cells lie on a wrapped line whose slope is the private key"></canvas></div>
     <div class="ctl">
@@ -343,7 +344,7 @@
   </div>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> What it costs at full size, and why lattices don't fall the same way</summary><div>
-    <p><b>Full size.</b> The toy needs 7 clean qubits per register. For secp256k1, Google Quantum AI's 2026 estimate gives two circuits: at most 1,200 logical qubits and 90 million Toffoli gates, or 1,450 logical qubits and 70 million Toffoli gates. With error correction on superconducting hardware (error rate 10⁻³, nearest-neighbour wiring) that comes to under 500,000 physical qubits running for minutes. RSA-2048 needs more qubits than a 256-bit curve because the numbers are eight times longer, so elliptic curves fall first.</p>
+    <p><b>Full size.</b> The toy needs 7 clean qubits per register. For secp256k1, Google Quantum AI's 2026 estimate gives two circuits: at most 1,200 logical qubits and 90 million Toffoli gates, or 1,450 logical qubits and 70 million Toffoli gates. With error correction on superconducting hardware (error rate 10⁻³, nearest-neighbour wiring) that comes to under 500,000 physical qubits running for minutes. RSA-2048 works with numbers eight times longer than a 256-bit curve, and current estimates put the curve attack on a smaller machine, so elliptic curves are likely to fall first.</p>
     <p><b>The general pattern.</b> Factoring and discrete logarithms are both cases of the <b>hidden subgroup problem</b> over a commutative group, and the quantum Fourier transform solves all of those. The closest match for lattices is the hidden subgroup problem over the dihedral group, which is not commutative: Regev showed in 2002 that solving it in a particular way would solve a lattice problem. The best quantum algorithm known for that case (Kuperberg) is sub-exponential and falls well short of breaking lattice schemes. Twenty years of work has not closed the gap.</p>
     <p><b>The reduction.</b> If r is even and a<sup>r/2</sup> ≢ −1 mod N, then gcd(a<sup>r/2</sup> ± 1, N) are non-trivial factors. A random a works at least half the time.</p>
   </div></details>
@@ -397,7 +398,7 @@
       <li><b>BQP</b>: problems a quantum computer solves quickly. It contains everything in P.</li>
       <li><b>NP</b>: problems where a proposed answer can be <i>checked</i> quickly, even if finding one is slow. Every "find the secret key" problem is in NP, because you can check a guessed key against the public key.</li>
     </ul>
-    <p>The picture shows how most researchers believe these fit together. Click a dot to see why a problem sits where it does, then use the buttons to redraw the picture under different assumptions.</p>
+    <p>The picture shows how most researchers believe these fit together. Click a dot to see why a problem sits where it does, then use the buttons to redraw the picture under different assumptions. Each dot stands for a family of problems at large sizes, and most placements outside P are beliefs. The Expert part says what is proven.</p>
     <div class="lab">
       <div class="fig wide"><svg id="ccSvg" viewBox="0 0 640 420" role="img" aria-label="Diagram of the complexity classes P, BQP and NP with example problems placed in them"></svg></div>
       <div class="ctl">
@@ -443,10 +444,10 @@
       <div><b class="bh">Attack keys at rest</b><p>Take a public key that is already on chain, spend hours or days computing its private key, then drain the account. No time pressure. This is the main risk, and it applies to almost every active account.</p></div>
       <div><b class="bh">Attack keys in flight</b><p>Watch for a transaction, compute the private key before it is included, and replace it with your own. This needs a break in less time than inclusion takes. It is most plausible on chains with slow blocks and public mempools. A rollup with one sequencer, a private mempool and two-second blocks leaves much less room.</p></div>
     </div>
-    <p><b>"Harvest now, decrypt later"</b> is a different problem. It's about encryption: someone records encrypted traffic today and decrypts it once they have a quantum computer. That is why browsers already use post-quantum key exchange. It doesn't apply to signatures, which only need to hold at the moment they are checked, and it doesn't apply to chain data, which is public anyway. It does apply to private traffic around a chain: RPC requests, key-management systems, internal services.</p>
+    <p><b>"Harvest now, decrypt later"</b> is a different problem. It's about encryption: someone records encrypted traffic today and decrypts it once they have a quantum computer. That is why browsers already use post-quantum key exchange. It doesn't apply to signatures in the same way: there is nothing to decrypt, and a transaction that is already in the chain stays there. (Signed documents that must be trusted for decades are a separate concern.) It doesn't apply to chain data either, which is public anyway. It does apply to private traffic around a chain: RPC requests, key-management systems, internal services.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> Why every active Ethereum-style account is exposed</summary><div>
-    <p>An Ethereum-style transaction carries a 65-byte signature and no public key. Nodes recover the public key from the signature (ecrecover), hash it, and compare with the sender address. So one signed transaction, or one signed off-chain message such as a permit, is enough for anyone to compute the account's public key. Accounts are reused by design, so the Bitcoin habit of "a fresh address for every payment" doesn't help here.</p>
+    <p>An Ethereum-style transaction carries 65 bytes of signature (r, s and a recovery value) and no public key. Nodes recover the public key from the signature (ecrecover) and hash it to get the sender address. So one signed transaction, or one signed off-chain message such as a permit, is enough for anyone to compute the account's public key. Accounts are reused by design, so the Bitcoin habit of "a fresh address for every payment" doesn't help here.</p>
     <p>Smart-contract accounts decide for themselves what counts as a valid signature. If the owner is an ECDSA key or a passkey, the account is as exposed as that key, but the owner can be changed without changing the address. Plain accounts have no such option, which is why a migration path for them needs protocol support.</p>
   </div></details>
 </div></section>
@@ -460,9 +461,9 @@
     <p>The upper line shows published estimates of the physical qubits needed to break a key. The lower points are the largest processors built. The vertical axis is logarithmic: each gridline is ten times the one below.</p>
     <div class="fig wide"><svg id="gapSvg" viewBox="0 0 900 380" role="img" aria-label="Chart of estimated physical qubits needed to break RSA-2048 and secp256k1 falling over time, against the size of the largest quantum processors built"></svg></div>
     <p class="small mute">Qubit count is a crude measure. The 2025 atom array is a record for trapping and holding qubits and has not yet run as a full computer. The estimates assume every qubit works together at an error rate around one in a thousand for the whole run, which is harder than building a large chip. Sources are in the <a href="#refs">references</a>.</p>
-    <p>Some organisations have set dates that don't depend on when the machine arrives. NIST's transition plan for US government systems (IR 8547) starts deprecating elliptic-curve and RSA signatures in 2030 and disallows them after 2035. Google has set 2029 for its own migration.</p>
+    <p>Some organisations have set dates that don't depend on when the machine arrives. NIST's transition plan for US government systems (IR 8547) deprecates elliptic-curve and RSA signatures after 2030 and disallows them after 2035. Google has set 2029 for its own migration.</p>
     <h3>Why start before anyone knows the date</h3>
-    <p>Migration takes time, and users have to move their own keys. If building the upgrade and moving everyone over take longer than the machine takes to arrive, some keys are still exposed when it does. This rule of thumb is known as Mosca's inequality.</p>
+    <p>Migration takes time, and users have to move their own keys. If building the upgrade and moving everyone over take longer than the machine takes to arrive, some keys are still exposed when it does. This is a version of a rule of thumb known as Mosca's inequality, which also counts how long the protected data has to stay safe.</p>
     <div class="lab even">
       <div class="ctl">
         <label for="moZ">Years until a key-breaking machine exists (unknown): <b id="moZv"></b></label><input type="range" id="moZ" min="2" max="20" value="8">
@@ -494,7 +495,7 @@
 <section class="band" id="nist"><div class="wrap">
   <h2>The NIST standards: four names to know</h2>
   <div class="rung"><span class="lv l1">Plain</span>
-    <p class="lede">"Post-quantum" does not mean "runs on a quantum computer". It means ordinary software, on ordinary hardware, that a quantum computer can't break. NIST, the US standards body, ran a public competition from 2016 in which cryptographers worldwide submitted schemes and attacked each other's. The survivors became standards, and each got a new name.</p>
+    <p class="lede">"Post-quantum" does not mean "runs on a quantum computer". It means ordinary software, on ordinary hardware, that no known attack can break, quantum or classical. NIST, the US standards body, ran a public competition from 2016 in which cryptographers worldwide submitted schemes and attacked each other's. The survivors became standards, and each got a new name.</p>
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
     <div class="scroll"><table>
@@ -577,10 +578,10 @@
     <ul class="defs">
       <li><b>SVP</b> (shortest vector problem): find the shortest non-zero lattice vector.</li>
       <li><b>CVP</b> (closest vector problem): find the lattice point nearest a target. That's the game above.</li>
-      <li><b>SIS</b> (short integer solution): find a short vector x with A·x = 0 mod q. Forging an ML-DSA or FN-DSA signature means solving a problem of this kind.</li>
+      <li><b>SIS</b> (short integer solution): find a short non-zero vector x with A·x = 0 mod q. Forging an ML-DSA or FN-DSA signature means solving a problem of this kind.</li>
       <li><b>LWE</b>: recover s from b = A·s + e mod q with small e. Recovering an ML-DSA or ML-KEM private key means solving this.</li>
     </ul>
-    <p>SIS and LWE are at least as hard on average as approximate SVP is in the worst case (Ajtai 1996; Regev 2005, by a quantum reduction), so a random instance is as hard as the hardest one. The best known attacks use lattice reduction (BKZ) with sieving and cost about 2<sup>0.292·β</sup> classically, where β is the block size the attack needs; the best quantum sieve brings the exponent to about 0.265·β. That's a small constant-factor gain in the exponent, nothing like Shor.</p>
+    <p>SIS and LWE are at least as hard on average as approximate SVP is in the worst case (Ajtai 1996; Regev 2005, by a quantum reduction), so an attack that works on random instances would also solve the hardest cases of that problem. (The proofs are for plain lattices and particular parameters; the structured versions in the standards have similar but weaker results.) The best known attacks use lattice reduction (BKZ) with sieving and cost about 2<sup>0.292·β</sup> classically, where β is the block size the attack needs; the usual quantum estimate brings the exponent to about 0.265·β, and other assumptions about quantum memory give slightly different numbers. That's a small constant-factor gain in the exponent, nothing like Shor.</p>
     <p><b>Why "module" and "ring".</b> Plain LWE needs matrices with millions of entries. The standards replace numbers with polynomials modulo xⁿ + 1, so one polynomial does the work of n rows. That shrinks keys from megabytes to about a kilobyte and makes multiplication fast (the number-theoretic transform). The cost is extra algebraic structure, which is the main thing cryptanalysts keep probing.</p>
     <p><b>Babai rounding</b> is the name of the round-each-coefficient method in the first toy.</p>
   </div></details>
@@ -614,7 +615,7 @@
       <div class="row"><label for="mdGuess" style="margin:0">s =</label><input type="number" id="mdGuess" min="-6" max="6" style="width:100px"><button type="button" id="mdCheck">Check</button></div>
       <div class="out" id="mdGame" aria-live="polite"></div>
     </div>
-    <p>With the rule on, both charts show the same flat block whatever s is. The signer does more work (ML-DSA-44 needs about four attempts per signature on average) and in return there's no special sampling, no floating point, and nothing subtle to get wrong. That simplicity is why NIST made it the default.</p>
+    <p>With the rule on, both charts show the same flat block whatever s is. The signer does more work (ML-DSA-44 needs about four attempts per signature on average) and in return there's no special sampling and no floating point, only integer arithmetic. It still needs a careful implementation, but that relative simplicity is why NIST made it the default.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> Parameters, sizes, and the details the toy skips</summary><div>
     <div class="scroll"><table>
@@ -629,7 +630,7 @@
       </tbody>
     </table></div>
     <p><b>The ring.</b> Polynomials of degree below 256 with coefficients mod q = 8,380,417, multiplied modulo x²⁵⁶ + 1. q is chosen so the number-theoretic transform applies, which makes multiplication about as cheap as addition.</p>
-    <p><b>Verification.</b> Recompute w′ = A·z − c·t and check that hashing the message with the high bits of w′ gives back c, and that z is within its bound. It works because A·z − c·t = A·y − c·s₂, and c·s₂ is too small to change the high bits, with a short "hint" in the signature to fix the rare carry.</p>
+    <p><b>Verification.</b> Check that z is within its bound, then compute A·z − c·t₁·2ᵈ, where t₁ is the high part of t, which is all the public key carries. That equals A·y − c·s₂ plus a small error from the dropped low bits of t. The signer has already thrown away attempts where c·s₂ could change the high bits, and the signature includes a short "hint" that corrects for the dropped bits. So the verifier recovers the same high bits the signer hashed, and hashing them with the message must give back c.</p>
     <p><b>Size tricks.</b> A is expanded from a 32-byte seed. The low bits of t are dropped from the public key, and the hint makes up for them.</p>
     <p><b>Randomness.</b> ML-DSA is "hedged" by default: the mask y is derived from the private key, the message and fresh randomness together. If the random number generator fails it degrades to deterministic signing, which is still safe. Compare ECDSA, where a repeated nonce gives away the key.</p>
     <p><b>Things an integrator will hit.</b> Signing time varies with the number of attempts. ML-DSA has no way to recover the public key from a signature, so the public key has to be sent or stored. FIPS 204 also defines a pre-hash variant (HashML-DSA) and a context string; they are not interchangeable with plain ML-DSA, and both sides have to agree on which is in use.</p>
@@ -651,14 +652,14 @@
         <div class="out" id="kmOut" aria-live="polite"></div>
       </div>
     </div>
-    <p>Slide the noise up and some points cross to the wrong half: decryption fails. Slide it to zero and decryption is perfect, but the public key is then a plain set of equations that anyone can solve. Real parameters put the noise where failures happen less than once in 2¹³⁹ messages and the equations still can't be solved.</p>
+    <p>Slide the noise up and some points cross to the wrong half: decryption fails. Slide it to zero and decryption is perfect, but the public key is then a plain set of equations that anyone can solve. Real parameters put the noise where failures happen about once in 2¹³⁹ messages for the smallest parameter set and the equations still can't be solved.</p>
     <div class="game" data-game="mlkem">
       <div class="gh"><span class="gtag">Challenge</span><b>Be the eavesdropper, then be the receiver</b></div>
       <p>Eight encrypted bits come down the line. First guess each one from the ciphertext alone. Then do it again with the private key.</p>
       <div id="kmGame"></div>
       <div class="out" id="kmGameOut" aria-live="polite"></div>
     </div>
-    <p>ML-KEM sends 256 bits at once this way and hashes them into a session key. It is already in wide use: browsers and large sites run it alongside the older X25519 exchange in a <b>hybrid</b>, so the connection is safe if either one holds. For a chain it matters wherever traffic is encrypted: RPC, node-to-node links, and internal services.</p>
+    <p>ML-KEM sends 256 bits at once this way and hashes them into a session key. It is already in wide use: browsers and large sites run it alongside the older X25519 exchange in a <b>hybrid</b>, so the session key stays secret if either one holds. That protects recorded traffic. The certificates that prove who you're talking to are still classical, and they need their own migration. For a chain it matters wherever traffic is encrypted: RPC, node-to-node links, and internal services.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> Parameters, and why a KEM is not Diffie–Hellman</summary><div>
     <div class="scroll"><table>
@@ -668,7 +669,7 @@
         <tr><td>Public (encapsulation) key</td><td class="n">800 B</td><td class="n">1,184 B</td><td class="n">1,568 B</td></tr>
         <tr><td>Ciphertext</td><td class="n">768 B</td><td class="n">1,088 B</td><td class="n">1,568 B</td></tr>
         <tr><td>Shared secret</td><td class="n">32 B</td><td class="n">32 B</td><td class="n">32 B</td></tr>
-        <tr><td>Decryption failure rate</td><td class="n">2⁻¹³⁹</td><td class="n">2⁻¹⁶⁵</td><td class="n">2⁻¹⁷⁵</td></tr>
+        <tr><td>Decryption failure rate (approx.)</td><td class="n">2⁻¹³⁹</td><td class="n">2⁻¹⁶⁵</td><td class="n">2⁻¹⁷⁵</td></tr>
       </tbody>
     </table></div>
     <p><b>The shape of a KEM.</b> Three operations: KeyGen gives (public key, private key); Encaps(public key) gives (ciphertext, shared secret); Decaps(private key, ciphertext) gives the shared secret. Unlike Diffie–Hellman it is not symmetric: one side sends a key, the other sends a ciphertext, and the two messages have to go in that order. Protocols designed around Diffie–Hellman's "both sides send a public key, in any order" need rework, not a drop-in swap.</p>
@@ -694,12 +695,12 @@
     </div>
   </div>
     <h3>The catch: how you pick the nearby point matters</h3>
-    <p>If the signer always rounds to the nearest point, every signature lands inside a parallelogram with the exact shape of the secret basis. Collect enough signatures and the shape draws itself. This broke two earlier schemes, GGH and NTRUSign. Falcon instead picks the nearby point at random, following a bell curve centred on the target, so the signatures form a round cloud that looks the same whatever basis made it.</p>
+    <p>If the signer finds the point by rounding in its secret basis, the method from the <a href="#lattice">lattice section</a>, every signature lands inside a parallelogram with the exact shape of the secret basis. Collect enough signatures and the shape draws itself. This broke two earlier schemes, GGH and NTRUSign. Falcon instead picks the nearby point at random, following a bell curve centred on the target, so the signatures form a round cloud that looks the same whatever basis made it.</p>
     <div class="lab">
       <div class="fig"><svg id="leakSvg" viewBox="-12 -12 24 24" role="img" aria-label="Scatter of signature vectors, forming either a parallelogram that reveals the secret basis or a round cloud"></svg></div>
       <div class="ctl">
         <label for="leakMode">How the signer picks the point</label>
-        <select id="leakMode"><option value="round">Always the nearest (leaky)</option><option value="gauss">At random on a bell curve (Falcon)</option></select>
+        <select id="leakMode"><option value="round">Round in the secret basis (leaky)</option><option value="gauss">At random on a bell curve (Falcon's approach)</option></select>
         <div class="row" style="margin-top:10px"><button type="button" id="leakGo">Sign 600 messages</button></div>
         <div class="out" id="leakOut" aria-live="polite"></div>
       </div>
@@ -774,8 +775,8 @@
     </div>
   </div>
     <h3>4. SLH-DSA: make the tree so big you never need to remember</h3>
-    <p>SLH-DSA (SPHINCS+) removes the bookkeeping. Its tree has about 2⁶⁴ leaves, so the signer picks one at random each time and collisions are rare enough to ignore. A tree that large can't be built, so it's a tree of trees: each small tree signs the roots of the ones below, and only the path being used is ever computed. At the bottom, a few-time scheme called FORS signs the message and tolerates the occasional repeat.</p>
-    <p>The private key is just a few seeds, 64 bytes in total. Nothing is stored. Every signature rebuilds the subtrees on its path from the seeds, which is about two million hash calls for the smallest parameter set. Verifying only walks one path: a few thousand hashes.</p>
+    <p>SLH-DSA (SPHINCS+) removes the bookkeeping. Its tree has about 2⁶⁴ leaves, so the signer picks one at random each time and keeps no count. A tree that large can't be built, so it's a tree of trees: each small tree signs the roots of the ones below, and only the path being used is ever computed. At the bottom, a few-time scheme called FORS signs the message and tolerates the occasional repeat.</p>
+    <p>The private key is just a few seeds: 64 bytes for the smallest parameter sets. Nothing is stored. Every signature rebuilds the subtrees on its path from the seeds, which is about two million hash calls for the smallest parameter set. Verifying only walks one path: a few thousand hashes.</p>
   <div class="lab">
     <div class="fig"><svg id="spxSvg" viewBox="0 0 640 300" role="img" aria-label="SPHINCS plus hypertree with three layers and a FORS layer, one path highlighted"></svg></div>
     <div class="ctl">
@@ -803,7 +804,7 @@
         <select id="hcSet" style="width:100%"><option value="s128">SLH-DSA-128s</option><option value="f128">SLH-DSA-128f</option><option value="s256">SLH-DSA-256s</option></select>
         <label for="hcHw">Signer hardware</label>
         <select id="hcHw" style="width:100%"><option value="9e6">1 core, plain code (about 9M hashes/s)</option><option value="25e6">1 core, AVX2 8-way (about 25M hashes/s)</option><option value="350e6">16 cores, AVX2 (about 350M hashes/s)</option></select>
-        <p class="small mute">Rates are rough. Subtrees are independent, so signing spreads across cores; verifying one signature is a single chain of hashes.</p>
+        <p class="small mute">Rates are rough. Subtrees are independent, so signing spreads across cores; the model verifies on one core, although the chains inside a signature are independent and could be checked in parallel.</p>
       </div>
       <div class="ctl"><div id="hcOut" style="margin-top:0"></div></div>
     </div>
@@ -855,7 +856,7 @@
     <ul class="defs">
       <li><b>Native verification.</b> Checking a lattice signature in contract bytecode costs far more gas than a built-in routine would, so chains add precompiles or new transaction types that verify natively.</li>
       <li><b>Key registries.</b> Store a large public key once and refer to it afterwards by a short hash or index.</li>
-      <li><b>Smart accounts.</b> An account whose validation logic is code (ERC-4337, EIP-7702 delegation) can change signature scheme without changing address.</li>
+      <li><b>Smart accounts.</b> A contract wallet (ERC-4337 style) checks signatures in code, so it can switch to a post-quantum scheme without changing address. EIP-7702 delegation alone isn't enough: the account's original ECDSA key still works and can replace the delegation.</li>
       <li><b>Hybrid signatures.</b> Require an elliptic-curve signature and a post-quantum one together during the transition, so a flaw in the newer scheme alone isn't fatal.</li>
       <li><b>Aggregation.</b> Replace many signatures in a block with one proof that they were all valid. See <a href="#research">research to watch</a>.</li>
       <li><b>Crypto agility.</b> Tag keys and signatures with a scheme identifier so the next change is a configuration change.</li>
@@ -878,7 +879,7 @@
     <p>That kind of proof is a <b>zero-knowledge proof</b>: it shows a statement is true and reveals nothing else. The kind that stays safe against quantum computers is the STARK, covered in the next section. The claim has three parts.</p>
   <div class="claim">
     <div><b>Public</b><br>The frozen address A, the derivation path, and the new post-quantum key that takes over.</div>
-    <div><b>Private witness</b><br>The seed, or a hardened key above the leaf. Never leaves the prover's device.</div>
+    <div><b>Private witness</b><br>The seed phrase, or a key high enough in the tree that the attacker can't have reached it. Never leaves the prover's device.</div>
     <div><b>Statement</b><br>"Some seed, run through PBKDF2 → HMAC-SHA512 steps → k·G → Keccak-256, gives A."</div>
   </div>
     <p>The new key must be part of what's proven. Otherwise someone watching the mempool could copy the proof and attach their own key.</p>
@@ -886,7 +887,7 @@
   <details class="deep"><summary><span class="lv l3">Expert</span> Proposals and limits</summary><div>
     <p><b>Ethereum.</b> Vitalik Buterin's 2024 sketch for an emergency fork: roll back to before large-scale thefts, disable ECDSA for plain accounts, and let owners take over their account with a STARK proving knowledge of the seed behind the address.</p>
     <p><b>Bitcoin.</b> BIP-360 proposes an output type like Taproot without the exposed key path. Proposals to sunset legacy signatures have discussed the same seed-proof rescue for wallets derived with BIP-32.</p>
-    <p><b>Limits.</b> It can't help keys that didn't come from a seed, or seeds that have leaked. Proving the 2,048 rounds of PBKDF2 at the top of the tree is expensive, so some designs prove from a hardened key further down. And it only works if the chain acts before the attacker does, or can roll back afterwards.</p>
+    <p><b>Limits.</b> It can't help keys that didn't come from a seed, or seeds that have leaked. Proving the 2,048 rounds of PBKDF2 at the top of the tree is expensive, so some designs start the proof lower down. That is only safe above everything the attacker could have computed: if the account's xpub was ever shared, the attacker can get the account key itself, so the proof has to start above it. And it only works if the chain acts before the attacker does, or can roll back afterwards.</p>
   </div></details>
 </div></section>
 
@@ -907,14 +908,14 @@
     </div>
   </div>
     <h3>2. Turn "every rule holds" into "this is a low-degree polynomial"</h3>
-    <p>The table's columns are turned into polynomials, and "every rule holds" becomes "a certain polynomial has low degree". To test that, the prover commits to the polynomial's values at many more points than its degree needs: here 32 points for a degree below 8. The verifier sends a random number β. The prover uses it to fold the polynomial in half, halving both the degree and the number of points. After three folds an honest polynomial is a constant. A cheater's isn't. This folding test is called <b>FRI</b>.</p>
+    <p>The table's columns are turned into polynomials, and "every rule holds" becomes "a certain polynomial has low degree". To test that, the prover commits to the polynomial's values at many more points than its degree needs: here 32 points for a degree below 8. The verifier sends a random number β. The prover uses it to fold the polynomial in half, halving both the degree and the number of points. After three folds an honest polynomial is a constant. A cheater's almost never is, because β is chosen at random after the cheater has committed. This folding test is called <b>FRI</b>.</p>
   <div class="ctl">
     <div class="row"><label for="friMode" style="margin:0">Prover</label><select id="friMode"><option value="ok">Honest: degree below 8</option><option value="deg">Cheat: degree 11</option><option value="edit">Cheat: one value altered</option></select><button type="button" id="friGo">New random β</button></div>
     <div id="friRows" style="margin-top:12px"></div>
     <div class="out" id="friOut" aria-live="polite"></div>
   </div>
     <h3>3. Spot checks</h3>
-    <p>The verifier opens a few random positions and checks each fold. Because the values were stretched first, one faked row disturbs most positions, so a handful of checks is enough.</p>
+    <p>The verifier opens a few random positions and checks each fold. Stretching is what makes a handful of checks enough: two different stretched tables disagree in most positions, so a cheat can't be tucked into one cell where the verifier is unlikely to look.</p>
   <div class="lab even">
     <div class="ctl">
       <label for="tbad">Rows faked: <b id="tbadv"></b></label><input type="range" id="tbad" min="1" max="16" value="1">
@@ -932,7 +933,7 @@
     </div>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> STARKs in practice, and STARK versus SNARK</summary><div>
-    <p><b>Non-interactive:</b> the verifier's random β values and check positions come from hashing the commitments (Fiat–Shamir), so the proof is a single message. <b>Fields:</b> modern systems use small primes for speed: Goldilocks (64-bit), BabyBear and KoalaBear (31-bit, KoalaBear is EIP-8288's choice), or Mersenne-31 with "Circle STARKs". <b>Hashes:</b> Poseidon2 inside proofs that get proven again, BLAKE3 or Keccak elsewhere. <b>Recursion:</b> a STARK can verify other STARKs, which is how thousands of signatures fold into one proof. <b>Size and cost:</b> roughly 100–500 KB per proof; verifying one in plain EVM code has been reported around 5 million gas, which is why EIP-8288 aggregates and why leanPCS proposes a native commitment check.</p>
+    <p><b>Non-interactive:</b> the verifier's random β values and check positions come from hashing the commitments (Fiat–Shamir), so the proof is a single message. <b>Fields:</b> modern systems use small primes for speed: Goldilocks (64-bit), BabyBear and KoalaBear (31-bit), or Mersenne-31 with "Circle STARKs". <b>Hashes:</b> Poseidon2 inside proofs that get proven again, BLAKE3 or Keccak elsewhere. <b>Recursion:</b> a STARK can verify other STARKs, which is how thousands of signatures fold into one proof. <b>Size and cost:</b> roughly 100–500 KB per proof, and expensive to verify in plain EVM code, which is why proposals such as EIP-8288 aggregate many into one.</p>
     <p><b>STARK vs SNARK:</b> pairing-based SNARKs (Groth16, PLONK with KZG) have tiny proofs but rely on elliptic curves, so they're quantum-vulnerable, and many need a trusted setup. Many rollups prove with STARKs, then wrap in Groth16 for cheap L1 verification; that wrapper is the quantum weak link.</p>
     <p><b>Terms.</b> The table is the <i>execution trace</i>. The stretching is a Reed–Solomon code. FRI stands for Fast Reed–Solomon Interactive Oracle Proof of Proximity. Commitments are Merkle roots.</p>
   </div></details>

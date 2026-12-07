@@ -102,7 +102,7 @@ function drawECDSA() {
   const ok = X && X[0] % TN === r;
   o += `<br><br><b>Verifying</b> (uses only public key (${Q[0]}, ${Q[1]}))<br>z′ = ${z2}, w = s⁻¹ = ${w}, u₁ = z′w = ${u1}, u₂ = rw = ${u2}<br>u₁·G + u₂·PublicKey = ${X ? `(${X[0]}, ${X[1]})` : 'point at infinity'} → x mod 79 = ${X ? X[0] % TN : '—'}<br>`;
   o += ok ? `<span class="chip s">Valid: matches r = ${r}</span>` : `<span class="chip r">Invalid: doesn't match r = ${r}</span>`;
-  if (ok && vmsg !== msg) o += `<br><span class="small warn">The edited message still verified: with only 79 possible hash values, toy collisions happen about 1 time in 79. Real ECDSA uses 256-bit hashes.</span>`;
+  if (ok && vmsg !== msg) o += `<br><span class="small warn">The edited message still verified. ${z2 === z ? 'It hashes to the same value, which happens about 1 time in 79 here' : 'It hashes to a different value, but on a curve this small a different point can give the same r'}. Neither accident happens with 256-bit numbers.</span>`;
   $('ecdsaOut').innerHTML = o;
 }
 ['msg', 'vmsg', 'nonce'].forEach(id => $(id).addEventListener('input', drawECDSA));
@@ -241,14 +241,14 @@ function lampDraw() {
     o += `<div class="h">${b}</div>`;
     for (let i = 0; i < 8; i++) {
       const in1 = r1 && r1[i] === b, in2 = r2 && r2[i] === b, colBoth = r1 && r2 && r1[i] !== r2[i];
-      o += `<div class="${colBoth ? 'both' : in1 ? 'm1' : in2 ? 'm2' : ''}" title="secret ${LK[b][i]}">${in1 || in2 ? LK[b][i] : h8(LK[b][i]).slice(0, 6)}</div>`;
+      o += `<div class="${colBoth ? 'both' : in1 ? 'm1' : in2 ? 'm2' : ''}" title="${in1 || in2 ? 'revealed secret' : 'public hash; its secret is still private'}">${in1 || in2 ? LK[b][i] : h8(LK[b][i]).slice(0, 6)}</div>`;
     }
   }
   if (r1 && r2) for (let i = 0; i < 8; i++) if (r1[i] !== r2[i]) both++;
   $('lampGrid').innerHTML = o;
   let t = '';
   if (r1) t += `Message 1 hash bits: <b class="mono">${r1.join('')}</b> → revealed 8 secrets. Verifier hashes each and matches the public row. <span class="chip s">valid</span>`;
-  if (r2) t += `<br>Message 2 hash bits: <b class="mono">${r2.join('')}</b>. Now ${both} column${both === 1 ? ' has' : 's have'} both secrets public, so an attacker can sign any message whose hash bits match in the other columns: <b>${2 ** both - 2}</b> new forgeable 8-bit hashes.<br><span class="small mute">At real scale: 256 bits × 2 secrets × 32 bytes = 16 KB public key and 8 KB signature, usable exactly once.</span>`;
+  if (r2) t += `<br>Message 2 hash bits: <b class="mono">${r2.join('')}</b>. Now ${both} column${both === 1 ? ' has' : 's have'} both secrets public, so an attacker can sign any message whose hash bits match in the other columns: <b>${Math.max(0, 2 ** both - 2)}</b> new forgeable 8-bit hashes.<br><span class="small mute">At real scale: 256 bits × 2 secrets × 32 bytes = 16 KB public key and 8 KB signature, usable exactly once.</span>`;
   $('lampOut').innerHTML = t || 'Sign message 1 to reveal one secret per bit.';
 }
 $('ls1').addEventListener('click', () => { LK.rev[0] = bits($('lm1').value); lampDraw(); });
@@ -286,7 +286,7 @@ function mkDraw() {
     const [x, y] = pos(lv, i), k = lv + ':' + i, isS = sib.has(k), isP = onPath.has(k), used = lv === 0 && MK.used.has(i);
     o += `<g ${lv === 0 ? `data-leaf="${i}" style="cursor:pointer"` : ''}><rect x="${x - 34}" y="${y - 14}" width="68" height="28" rx="6" fill="${isS ? 'var(--warn)' : isP ? 'var(--green)' : 'var(--bg)'}" stroke="${used ? 'var(--risk)' : 'var(--line)'}" stroke-width="${used ? 2.5 : 1.5}"/><text x="${x}" y="${y + 4.5}" font-size="12.5" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" style="fill:${isS || isP ? '#fff' : 'var(--ink)'}">${h.slice(0, 6)}</text></g>`;
   }));
-  o += `<text x="320" y="252" text-anchor="middle" font-size="13" fill="var(--mute)">8 one-time public keys (leaves) → one 32-byte public key (root, top)</text>`;
+  o += `<text x="320" y="252" text-anchor="middle" font-size="13" fill="var(--mute)">8 one-time public keys (leaves) → one public key (the root). Shown cut to 4 bytes; really 32</text>`;
   $('mkSvg').innerHTML = o;
   let t = sel < 0 ? 'No signature yet.' : `Signed with leaf ${sel}. The signature carries the one-time signature, the index ${sel}, and <b>3 sibling hashes</b> (amber). The verifier hashes up the green path and checks it reaches the root <span class="mono">${L[L.length - 1][0].slice(0, 6)}</span>. <span class="chip s">valid</span>`;
   if (MK.warn) t += `<br><span class="chip r">Leaf reused</span> That one-time key has now signed twice, which can leak enough secrets to forge (see Lamport above). A stateful signer must never let this happen, even after restoring a backup.`;
@@ -390,11 +390,11 @@ function tDraw(run) {
   const k = +$('tbad').value, q = +$('tq').value, enc = $('tenc').checked; $('tbadv').textContent = k; $('tqv').textContent = q;
   const f = enc ? .75 : k / 256, slip = (1 - f) ** q;
   const bad = new Set(); const nb = enc ? 192 : k; while (bad.size < nb) bad.add(Math.floor(Math.random() * 256));
-  const qs = new Set(); if (run) while (qs.size < Math.min(q, 256)) qs.add(Math.floor(Math.random() * 256));
+  const qs = new Set(); if (run) for (let i = 0; i < q; i++) qs.add(Math.floor(Math.random() * 256));
   $('tgrid').innerHTML = Array.from({ length: 256 }, (_, i) => `<div class="${bad.has(i) ? 'x' : ''} ${qs.has(i) ? 'q' : ''}"></div>`).join('');
   const caught = [...qs].some(i => bad.has(i));
   const odds = slip < 1e-300 ? 'less than 1 in 10³⁰⁰' : slip > .01 ? `${f2(slip * 100, 1)}%` : (1 / slip > 1e12 ? `about 1 in 10<sup>${Math.round(-Math.log10(slip))}</sup>` : `about 1 in ${nf(Math.round(1 / slip))}`);
-  $('tOut').innerHTML = `${enc ? `With the code, even ${k} faked row${k > 1 ? 's' : ''} make ~75% of the stretched table inconsistent.` : `Without the code, only ${k} of 256 cells are wrong.`}<br>Chance a cheater survives ${q} checks: <b>${odds}</b>` + (run ? `<br>${caught ? '<span class="chip s">Caught</span> A check landed on an inconsistent cell.' : '<span class="chip r">Missed</span> The cheater got lucky this time.'}` : '') + `<br><span class="small mute">Real STARKs make the checks non-interactive by deriving them from a hash of the commitment (Fiat–Shamir), and use folding (FRI) to test "is this a low-degree polynomial?" with logarithmically many openings. Typical proofs are tens to hundreds of kilobytes.</span>`;
+  $('tOut').innerHTML = `${enc ? `With stretching, this toy assumes the cheat shows up in 75% of positions. The real fraction depends on how far the table is stretched.` : `Without the code, only ${k} of 256 cells are wrong.`}<br>Chance a cheater survives ${q} checks: <b>${odds}</b>` + (run ? `<br>${caught ? '<span class="chip s">Caught</span> A check landed on an inconsistent cell.' : '<span class="chip r">Missed</span> The cheater got lucky this time.'}` : '') + `<br><span class="small mute">Real STARKs make the checks non-interactive by deriving them from a hash of the commitment (Fiat–Shamir), and use folding (FRI) to test "is this a low-degree polynomial?" with logarithmically many openings. Typical proofs are tens to hundreds of kilobytes.</span>`;
 }
 ['tbad', 'tq', 'tenc'].forEach(id => $(id).addEventListener('input', () => tDraw(false)));
 $('tgo').addEventListener('click', () => tDraw(true)); tDraw(false);
@@ -416,8 +416,9 @@ function shSetup(newA) {
   if (newA || SH.N !== N) { const c = []; for (let a = 2; a < N - 1; a++) if (gcd(a, N) === 1) c.push(a); SH.a = c[Math.floor(Math.random() * c.length)]; }
   SH.N = N; let r = 1, v = SH.a % N; while (v !== 1) { v = v * SH.a % N; r++; } SH.r = r;
   let Q = 1; while (Q < N * N) Q *= 2; SH.Q = Q;
-  const M = Math.ceil(Q / r), P = new Float64Array(Q); let tot = 0;
-  for (let k = 0; k < Q; k++) { const t = Math.PI * r * k / Q, s = Math.sin(t); P[k] = Math.abs(s) < 1e-12 ? M * M : (Math.sin(M * t) / s) ** 2; tot += P[k]; }
+  const M = Math.floor(Q / r), long = Q % r, P = new Float64Array(Q); let tot = 0;
+  const comb = (m, t, s) => Math.abs(s) < 1e-12 ? m * m : (Math.sin(m * t) / s) ** 2;
+  for (let k = 0; k < Q; k++) { const t = Math.PI * r * k / Q, s = Math.sin(t); P[k] = long * comb(M + 1, t, s) + (r - long) * comb(M, t, s); tot += P[k]; }
   for (let k = 0; k < Q; k++) P[k] /= tot; SH.P = P; SH.hits = [];
   $('shInfo').innerHTML = `a = <b>${SH.a}</b>, register size Q = ${nf(Q)} (≥ N²). The hidden period is r = <b>${r}</b>, but the algorithm doesn't know that yet.`;
   $('shOut').innerHTML = 'Press Measure to run the circuit once.'; shDraw();
@@ -445,6 +446,7 @@ $('shM').addEventListener('click', () => {
   for (const [n, d] of cv) { if (d < 2) continue; for (let m = 1; m <= 3 && d * m < N && !rr; m++) if (powm(a, d * m, N) === 1) { rr = d * m; frac = m > 1 ? `${n}/${d} (denominator × ${m})` : `${n}/${d}`; } if (rr) break; }
   o += `Continued fractions turn k/Q = ${f2(k / Q, 4)} into simple fractions: ${cv.map(([n, d]) => `${n}/${d}`).join(', ')}. `;
   if (!rr) { $('shOut').innerHTML = o + 'None of their denominators is a period. Measure again; a few tries are normal.'; return; }
+  for (let p = 2; p <= rr; p++) while (rr % p === 0 && powm(a, rr / p, N) === 1) rr /= p;   // a multiple of the order also gives 1; strip it down
   o += `From ${frac}, the period is <b>r = ${rr}</b> (check: ${a}<sup>${rr}</sup> mod ${N} = 1).<br>`;
   if (rr % 2) { $('shOut').innerHTML = o + `r is odd, so this a can't split N. Pick a new a.`; return; }
   const y = powm(a, rr / 2, N);

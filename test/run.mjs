@@ -1,6 +1,6 @@
 // Runs the in-page self-check in headless Chrome. No dependencies; needs Node 22+ and Chrome.
 //   node test/run.mjs                 run the self-check, exit non-zero on failure
-//   node test/run.mjs shot out.png [width] [dark] [#anchor]   save a screenshot instead (env H = height, EVAL = JS to run first)
+//   node test/run.mjs shot out.png [width] [dark] [#anchor]   save a screenshot instead (env H = height, EVAL = JS to run first, WAIT = ms to settle)
 import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,7 +38,7 @@ await send('Page.navigate', { url: page + (shot ? '' : '?selfcheck') + anchor })
 if (shot) {
   const ev = async x => (await send('Runtime.evaluate', { expression: x, returnByValue: true })).result.value;
   if (process.env.EVAL) await ev(process.env.EVAL);   // e.g. click something before the screenshot
-  await new Promise(r => setTimeout(r, 1500));
+  await new Promise(r => setTimeout(r, +(process.env.WAIT || 1500)));
   const y = anchor ? await ev(`document.querySelector('${anchor}').getBoundingClientRect().top + scrollY`) : 0;
   const overflow = await ev(`document.documentElement.scrollWidth - innerWidth`);
   writeFileSync(out, Buffer.from((await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y, width: W, height: +(process.env.H || 2600), scale: 1 } })).data, 'base64'));
