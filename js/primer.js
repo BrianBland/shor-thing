@@ -758,6 +758,180 @@ $('gloss').innerHTML = [
   ['xpub', 'Extended public key: a public key plus a chain code, enough to derive the public key of every descendant reached by normal (non-hardened) steps.'],
   ['Zero-knowledge proof', 'A proof that a statement is true which reveals nothing else, such as the secret that makes it true.'],
 ].map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
+
+/* ---------- ML-DSA: one whole signature, with numbers ---------- */
+(function toySig() {
+  const X = window.LX, T = X.T, H = s => parseInt(C.sha256hex(s).slice(0, 4), 16), hx = n => n.toString(16).padStart(4, '0');
+  const v = a => `(${a.map(n => String(n).replace('-', '−')).join(', ')})`, lim = T.gamma1 - T.beta;
+  const tick = ok => ok ? '<span class="chip s">passes</span>' : '<span class="chip r">fails</span>';
+  let key, real, sig, last, attempts, signedMsg, forged = false;
+  const pub = () => ({ A: key.A, t: key.t });
+  function drawKey() {
+    $('tsKey').innerHTML = `<span class="chip r">private</span> s₁ = <b>${v(key.s1)}</b>, s₂ = <b>${v(key.s2)}</b><br><span class="small mute">Small numbers: each is −1, 0 or 1.</span><br>
+      <span class="chip s">public</span> ρ = <b>${hx(key.rho)}</b>, which regenerates the table A:<br><span class="mono">${key.A.map(r => r.map(n => String(n).padStart(4, ' ')).join('').replace(/ /g, '&nbsp;')).join('<br>')}</span><br>
+      <span class="chip s">public</span> t = A·s₁ + s₂ = <b>${v(key.t)}</b><br><span class="small mute">The public key is (ρ, t). The same seed gives the same key every time.</span>`;
+  }
+  function drawSig() {
+    const rej = attempts.slice(0, -1).map((a, i) => `<span class="small mute">Attempt ${i + 1}: y = ${v(a.y)} ${a.why === 'z' ? `gave z = ${v(a.z)}, too close to the edge` : 'gave a w too close to a rounding boundary'}. Discarded and never shown.</span><br>`).join('');
+    $('tsSig').innerHTML = `${rej}<b>1. Mask.</b> Random y = ${v(last.y)}<br><b>2. Commit.</b> w = A·y = ${v(last.w)}, high parts w₁ = ${v(last.w1)}<br>
+      <b>3. Challenge.</b> c̃ = hash(message, w₁) = <b>${hx(last.ch)}</b>, which says c = ${last.c > 0 ? '+1' : '−1'}<br><b>4. Respond.</b> z = y + c·s₁ = <b>${v(last.z)}</b><br>
+      <span class="chip s">signature</span> (c̃, z) = <b>(${hx(real.ch)}, ${v(real.z)})</b><br><span class="small mute">Only the challenge hash and the response are sent. y and w are thrown away. ML-DSA-44 sends 32 bytes of c̃, 1,024 numbers of z and a short hint, 2,420 bytes in all.</span>`;
+  }
+  function drawVer() {
+    const msg = $('tsVmsg').value, r = X.verify(pub(), msg, sig, H), sameMsg = msg === signedMsg;
+    const why = forged
+      ? (r.ok ? 'This forgery got lucky. With three numbers on a clock of 257, a solution found by algebra happens to be small about once in 290 tries. At ML-DSA\'s sizes this strategy has no realistic chance. That is a statement about this one strategy; the case against cleverer ones is the <a href="#lattice">lattice section</a>.'
+        : !r.sizeOk && r.hashOk ? 'The forger chose w first, hashed it to get c̃, then solved A·z = w + c·t with school algebra. The equations hold, so check 2 passes. But for that w and c the equation has exactly one solution, and it is far over the limit. All the forger can do is pick another w and hope. The signer starts from a small y and uses s₁, so z comes out small by construction.'
+          : 'The forgery was made for a different message, so the hash no longer matches either.')
+      : (r.ok ? `Why check 2 works: z = y + c·s₁ and t = A·s₁ + s₂, so A·z − c·t = A·y − c·s₂. That is the signer's w = ${v(last.w)} moved by at most 1 in each place. A move of 1 could tip a number over a rounding boundary, and the signer's second discard rule is there to prevent it: a signature is only released when no number sits that close to a boundary. So the high parts match, and the verifier has rebuilt w₁ without ever seeing y.`
+        : sameMsg ? '' : 'z still fits and the verifier rebuilt the same w₁. But hashing it with a different message gives a different c̃. That hash is what ties a signature to its message.');
+    $('tsVer').innerHTML = `The verifier holds the message, the public key (ρ, t) and a signature. It never sees s₁, s₂ or y.<br>
+      Signature being checked: (c̃, z) = <b>(${hx(sig.ch)}, ${v(sig.z)})</b> ${forged ? '<span class="chip w">forged</span>' : '<span class="chip s">from the signer</span>'}<br>
+      <b>Check 1: is z small?</b> Its largest entry is ${r.zmax} and the limit is ${lim}. ${tick(r.sizeOk)}<br>
+      <b>Check 2: does the hash come out the same?</b> c̃ says c = ${r.c > 0 ? '+1' : '−1'}. A·z − c·t = ${v(r.wv)}, high parts ${v(r.w1)}. hash(message, ${v(r.w1)}) = <b>${hx(r.ch2)}</b> and the signature says <b>${hx(sig.ch)}</b>. ${tick(r.hashOk)}<br>
+      ${r.ok ? '<span class="chip s">Signature accepted</span>' : '<span class="chip r">Signature rejected</span>'}<br><span class="small mute">${why}</span>`;
+  }
+  function sign() {
+    const msg = $('tsMsg').value, out = X.sign(key, msg, H); attempts = out.attempts; last = attempts[attempts.length - 1]; real = sig = out.sig; forged = false; signedMsg = msg; $('tsVmsg').value = msg;
+    drawSig(); drawVer();
+  }
+  function newKey() { key = X.keygen($('tsSeed').value, H); drawKey(); sign(); }
+  on('tsSeed', 'input', newKey); on('tsMsg', 'input', sign); on('tsSign', 'click', sign); on('tsVmsg', 'input', drawVer);
+  on('tsForge', 'click', () => { sig = X.forge(pub(), $('tsVmsg').value, H); forged = true; drawVer(); });
+  on('tsReal', 'click', () => { sig = real; forged = false; drawVer(); });
+  newKey();
+
+  /* the challenge: four doctored or honest signatures, judged by the same verifier */
+  const qk = X.keygen('correct horse', H), qp = { A: qk.A, t: qk.t }, m = 'pay bob 5', show = s => `<br><span class="mono" style="white-space:nowrap">(c̃, z) = (${hx(s.ch)}, ${v(s.z)})</span>`;
+  let S, S2, F, Bz;
+  for (; ;) {
+    S = X.sign(qk, m, H).sig; S2 = X.sign(qk, m, H).sig; F = X.forge(qp, m, H);
+    const i = rnd(3), d = S.z[i] < lim ? 1 : -1; Bz = { ch: S.ch, z: S.z.map((x, j) => j === i ? x + d : x), i, d };
+    const b = X.verify(qp, m, Bz, H), f = X.verify(qp, m, F, H);
+    if (S2.z.join() !== S.z.join() && !f.sizeOk && b.sizeOk && !b.hashOk && !X.verify(qp, 'pay bob 500', S, H).hashOk) break;
+  }
+  const items = [
+    { q: `The signer signed "pay bob 5". On the way, the message was changed to "pay bob 500". ${show(S)}`, a: 1, why: 'z was not touched and is still small, so check 1 passes. The verifier rebuilds the same w₁ but hashes it with a different message, and c̃ no longer matches.' },
+    { q: `A forger without the key picked w, then solved A·z = w + c·t exactly. ${show(F)}`, a: 0, why: 'The equations hold, so the hash would match. But this solution, found by algebra, is far over the limit. Knowing s₁ is what lets the signer stay under it on purpose.' },
+    { q: `Someone ${Bz.d > 0 ? 'added 1 to' : 'subtracted 1 from'} the ${['first', 'second', 'third'][Bz.i]} number of z in a genuine signature. ${show(Bz)}`, a: 1, why: 'z is still small. But A·z moved by a whole column of A, the high parts changed, and the hash no longer matches.' },
+    { q: `The signer signed "pay bob 5" a second time and got a different result. ${show(S2)}`, a: 2, why: 'Signing starts from a fresh random mask y, so one key and one message have many valid signatures.' },
+  ].sort(() => Math.random() - .5);
+  quiz($('tsQuiz'), items, ['z is too big', "The hash doesn't match", 'Nothing: it is valid'], (first, n) => { $('tsQuizOut').innerHTML = `<span class="chip s">Done</span> ${first} of ${n} right first time. Check 1 stopped the solution found by algebra, and check 2 stopped the changed message and the changed number.`; solve('sigcheck'); });
+})();
+
+/* ---------- real ML-DSA and Falcon byte layouts ---------- */
+(function keyBytes() {
+  // name, colour class, strength, meaning
+  const F = {
+    k: ['k', 'sec', 70, 'the private number'], pt: ['point', 'pub', 65, 'x-coordinate plus one sign bit'], r: ['r', 'sig', 85, ''], s: ['s', 'sig', 50, ''], v: ['v', 'etc', 60, ''],
+    xi: ['seed ξ', 'sec', 70, 'the 32 random bytes everything else is derived from'], rho: ['ρ', 'seed', 70, 'a seed that regenerates the public table A'], K: ['K', 'sec', 45, 'a secret mixed into each signature\'s randomness'],
+    tr: ['tr', 'etc', 55, 'a hash of the public key'], s1: ['s₁', 'sec', 80, 'small secret numbers, 3 bits each'], s2: ['s₂', 'sec', 55, 'small secret numbers, 3 bits each'], t0: ['t₀', 'sec', 30, 'the remainders from that division, each between −4,095 and 4,096: 13 bits per number'],
+    t1: ['t₁', 'pub', 65, 'each of t\'s 1,024 numbers divided by 8,192 and rounded: 10 bits apiece'], ct: ['c̃', 'sig', 90, 'the challenge hash'], z: ['z', 'sig', 50, 'the response: 1,024 numbers of 18 bits each'],
+    hint: ['hint', 'etc', 55, 'marks where a carry is needed, to make up for the t₀ that the public key leaves out'], hd: ['header', 'etc', 80, ''], f: ['f', 'sec', 80, ''], g: ['g', 'sec', 55, ''], FF: ['F', 'sec', 35, ''],
+    h: ['h', 'pub', 65, ''], salt: ['salt', 'seed', 70, ''], sc: ['s₂ compressed, then padding', 'sig', 50, ''],
+  };
+  const GROUPS = [
+    ['ECDSA on secp256k1, for scale', [['Private key', [['k', 32]]], ['Public key', [['pt', 33]]], ['Signature, with Ethereum\'s recovery byte', [['r', 32], ['s', 32], ['v', 1]]]]],
+    ['ML-DSA-44', [['Private key, as a seed', [['xi', 32]]], ['Private key, expanded', [['rho', 32], ['K', 32], ['tr', 64], ['s1', 384], ['s2', 384], ['t0', 1664]]], ['Public key', [['rho', 32], ['t1', 1280]]], ['Signature', [['ct', 32], ['z', 2304], ['hint', 84]]]]],
+    ['Falcon-512', [['Private key', [['hd', 1], ['f', 384], ['g', 384], ['FF', 512]]], ['Public key', [['hd', 1], ['h', 896]]], ['Signature, padded format', [['hd', 1], ['salt', 40], ['sc', 625]]]]],
+  ];
+  const cls = k => `kf kf-${F[k][1]}" style="--fs:${F[k][2]}%`, MAX = 2560;
+  $('kbBars').innerHTML = GROUPS.map(([g, rows]) => `<p class="small"><b>${g}</b></p>` + rows.map(([lab, fs]) => {
+    const tot = fs.reduce((a, f) => a + f[1], 0), parts = fs.map(([k, n]) => `${F[k][0]} ${nf(n)}`).join(' · ');
+    return `<div class="kbr"><div>${lab} <span class="mute">${nf(tot)} B</span></div><div><div class="kbb" role="img" aria-label="${lab}, ${nf(tot)} bytes: ${parts}">${fs.map(([k, n]) => `<i class="${cls(k)};width:${n / MAX * 100}%" title="${F[k][0]}: ${nf(n)} bytes"></i>`).join('')}</div>${fs.length > 1 ? `<div class="kbc">${parts}</div>` : ''}</div></div>`;
+  }).join('')).join('');
+  const S = window.MLDSA_SAMPLE, bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const VIEW = { pk: [bytes(S.pk), [['rho', 32], ['t1', 1280]]], sig: [bytes(S.sig), [['ct', 32], ['z', 2304], ['hint', 84]]] };
+  function draw() {
+    const [b, fs] = VIEW[$('kbShow').value]; let o = 0;
+    $('kbHex').innerHTML = fs.map(([k, n]) => { const part = Array.from(b.subarray(o, o + n), x => x.toString(16).padStart(2, '0')).join(' '); o += n; return `<span class="kf-${F[k][1]}" style="--hs:${Math.round(F[k][2] * .42)}%">${part}</span>`; }).join(' ');
+    $('kbLegend').innerHTML = fs.map(([k, n]) => `<span><i class="${cls(k)}"></i><b>${F[k][0]}</b>, ${nf(n)} bytes: ${F[k][3]}</span>`).join('');
+    $('kbHex').scrollTop = 0;
+  }
+  on('kbShow', 'input', draw); draw();
+})();
+
+/* ---------- a lattice in three dimensions ---------- */
+(function lattice3d() {
+  const X = window.LX, svg = $('l3Svg'), P = X.points3(24), v3 = a => `(${a.map(n => String(Math.round(n)).replace('-', '−')).join(', ')})`, lens = B => B.map(b => f2(X.len3(b), 1)).join(', ');
+  let yaw = .7, pitch = .32, BB, shown, pin, busy = false, reducedIn = 0, drag = null, vis = false, raf = 0;
+  svg.innerHTML = LAT.arrowDefs('l3g', 'var(--safe)') + LAT.arrowDefs('l3b', 'var(--risk)') + `<g id="l3D">${P.map(() => '<circle fill="var(--ink)"/>').join('')}</g>`
+    + '<line class="b" stroke="var(--risk)" stroke-width=".5" marker-end="url(#l3b)"/>'.repeat(3) + '<line class="g" stroke="var(--safe)" stroke-width=".65" marker-end="url(#l3g)"/>'.repeat(3)
+    + '<line id="l3Lb" stroke="var(--risk)" stroke-width=".4" stroke-dasharray="1 .7"/><circle id="l3Rb" r="1.6" fill="none" stroke="var(--risk)" stroke-width=".6"/><line id="l3Lg" stroke="var(--safe)" stroke-width=".5"/><circle id="l3Rg" r="1.3" fill="none" stroke="var(--safe)" stroke-width=".7"/><path id="l3X" stroke="var(--ink)" stroke-width=".6"/>';
+  const dots = [...svg.querySelectorAll('#l3D circle')], lb = [...svg.querySelectorAll('line.b')], lg = [...svg.querySelectorAll('line.g')];
+  /* turn, tilt, then a mild perspective so near dots look bigger */
+  function proj(p) { const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), x = p[0] * cy + p[2] * sy, z = -p[0] * sy + p[2] * cy, y = p[1] * cp - z * sp, d = p[1] * sp + z * cp, k = 95 / (95 - d); return [x * k, -y * k, d]; }
+  const set = (e, a) => { for (const k in a) e.setAttribute(k, a[k]); };
+  const line = (e, a, b) => { const p = proj(a), q = proj(b); set(e, { x1: p[0], y1: p[1], x2: q[0], y2: q[1] }); };
+  function draw() {
+    P.forEach((p, i) => { const q = proj(p), n = (q[2] + 24) / 48; set(dots[i], { cx: q[0], cy: q[1], r: .28 + .42 * n, opacity: .22 + .68 * n }); });
+    shown.forEach((b, i) => line(lb[i], [0, 0, 0], b)); X.G3.forEach((b, i) => line(lg[i], [0, 0, 0], b));
+    const g = X.babai3(X.G3, pin), b = X.babai3(BB, pin), x = proj(pin), pg = proj(g), pb = proj(b);
+    line($('l3Lg'), pin, g); line($('l3Lb'), pin, b); set($('l3Rg'), { cx: pg[0], cy: pg[1] }); set($('l3Rb'), { cx: pb[0], cy: pb[1] });
+    set($('l3X'), { d: `M${x[0] - 1.3},${x[1] - 1.3}L${x[0] + 1.3},${x[1] + 1.3}M${x[0] - 1.3},${x[1] + 1.3}L${x[0] + 1.3},${x[1] - 1.3}` });
+  }
+  function say() {
+    const d = p => X.len3(p.map((x, i) => x - pin[i])), dt = d(X.closest3(pin)), dg = d(X.babai3(X.G3, pin)), db = d(X.babai3(BB, pin));
+    $('l3Out').innerHTML = `Pin ✕ at ${v3(pin)}. The nearest dot is ${f2(dt)} away.<br>
+      <span class="safe"><b>Short basis</b></span>, lengths ${lens(X.G3)}: lands ${f2(dg)} away ${dg - dt < 1e-6 ? '<span class="chip s">nearest</span>' : '<span class="chip w">close</span>'}<br>
+      <span class="risk"><b>${reducedIn ? 'Public basis after the attack' : 'Long basis'}</b></span>, lengths ${lens(BB)}: lands ${f2(db)} away ${db - dt < 1e-6 ? `<span class="chip s">${reducedIn ? 'nearest' : 'lucky'}</span>` : db - dg < 1e-6 ? '<span class="chip w">close</span>' : `<span class="chip r">${f2(db / Math.max(dt, .01), 1)}× farther</span>`}
+      ${reducedIn ? `<br><span class="small mute">Reduced in ${reducedIn} moves to ${BB.map(v3).join(', ')}: as short as the private basis. The line above shows how its rounding does for this pin.</span>` : '<br><span class="small mute">Both bases describe the same dots. The long one is the public key.</span>'}`;
+  }
+  const newPin = () => { pin = [0, 1, 2].map(() => (Math.random() - .5) * 18); draw(); say(); };
+  const newBasis = () => { BB = X.scramble3(); shown = BB; reducedIn = 0; $('l3Red').disabled = false; draw(); say(); };
+  function reduce() {
+    if (busy || reducedIn) return; busy = true;
+    const frames = [BB.map(r => r.slice())], work = BB.map(r => r.slice()); X.lll(work, .99, B => frames.push(B.map(r => r.slice())));
+    let i = 0;
+    (function next() {
+      if (i === frames.length - 1) { BB = work; shown = BB; reducedIn = frames.length - 1; busy = false; $('l3Red').disabled = true; draw(); say(); return; }
+      const a = frames[i], b = frames[++i];
+      $('l3Out').textContent = `Move ${i} of ${frames.length - 1}: lengths ${lens(b)}`;
+      tween(280, t => { shown = a.map((r, j) => r.map((x, k) => x + (b[j][k] - x) * t)); draw(); }, next);
+    })();
+  }
+  on('l3Pin', 'click', () => { if (!busy) newPin(); }); on('l3New', 'click', () => { if (!busy) newBasis(); }); on('l3Red', 'click', reduce);
+  svg.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; svg.setPointerCapture(e.pointerId); svg.style.cursor = 'grabbing'; });
+  svg.addEventListener('pointermove', e => { if (!drag) return; yaw += (e.clientX - drag[0]) * .01; if (e.pointerType === 'mouse') pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - drag[1]) * .01)); drag = [e.clientX, e.clientY]; draw(); });
+  const drop = () => { drag = null; svg.style.cursor = 'grab'; }; svg.addEventListener('pointerup', drop); svg.addEventListener('pointercancel', drop);
+  /* slow turn while on screen; off under reduced motion */
+  if (reduced) $('l3Spin').checked = false;
+  function spin() { raf = 0; if (!vis || !$('l3Spin').checked) return; if (!drag && !busy) { yaw += .0035; draw(); } raf = requestAnimationFrame(spin); }
+  const kick = () => { if (!raf) raf = requestAnimationFrame(spin); };
+  new IntersectionObserver(es => { vis = es[0].isIntersecting; kick(); }).observe(svg); on('l3Spin', 'input', kick);
+  BB = X.scramble3(); shown = BB; newPin();
+})();
+
+/* ---------- the reduction attack against growing problems ---------- */
+(function cliff() {
+  const X = window.LX, SIZES = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40], TRIALS = 12, W = 640, Ht = 290, L = 58, R = 18, Tp = 40, B = 50;
+  const x = n => L + (n - 4) / 36 * (W - L - R), y = p => Tp + (1 - p) * (Ht - Tp - B);
+  let res = [], running = false;
+  function draw(guess) {
+    let o = [0, .5, 1].map(p => `<line x1="${L}" x2="${W - R}" y1="${y(p)}" y2="${y(p)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(p) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${p * 100}%</text>`).join('');
+    o += [4, 10, 20, 30, 40].map(n => `<text x="${x(n)}" y="${Ht - B + 18}" text-anchor="middle" font-size="12" fill="var(--mute)">${n}</text>`).join('');
+    o += `<text x="${(L + W - R) / 2}" y="${Ht - 8}" text-anchor="middle" font-size="12.5" fill="var(--ink)">unknowns (the lattice has twice as many dimensions, plus one)</text><text x="${L}" y="16" font-size="12.5" fill="var(--ink)">share of problems the attack solved</text>`;
+    if (res.length > 1) o += `<path d="${res.map((r, i) => `${i ? 'L' : 'M'}${x(r.n)},${y(r.p)}`).join('')}" fill="none" stroke="var(--acc)" stroke-width="2"/>`;
+    o += res.map((r, i) => `<circle ${i === res.length - 1 ? 'class="cl-pt" ' : ''}cx="${x(r.n)}" cy="${y(r.p)}" r="4.5" fill="${r.p >= .5 ? 'var(--risk)' : 'var(--safe)'}"><title>${r.n} unknowns: ${r.hits} of ${TRIALS} solved</title></circle>`).join('');
+    if (guess >= 4 && guess <= 40) o += `<line x1="${x(guess)}" x2="${x(guess)}" y1="${Tp}" y2="${Ht - B}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.5"/><text x="${x(guess) + (guess > 30 ? -6 : 6)}" y="${y(.72)}" text-anchor="${guess > 30 ? 'end' : 'start'}" font-size="12" font-weight="600" fill="var(--warn)" stroke="var(--panel)" stroke-width="5" paint-order="stroke">your guess</text>`;
+    $('clSvg').innerHTML = o;
+  }
+  async function run() {
+    if (running) return; const guess = Math.round(+$('clGuess').value);
+    if (!$('clGuess').value || !(guess >= 1)) { $('clOut').textContent = 'Type a guess first.'; return; }
+    running = true; res = []; draw(guess);
+    for (const n of SIZES) {
+      $('clOut').textContent = `Attacking ${n} unknowns, a ${2 * n + 1}-dimensional lattice…`;
+      let hits = 0; for (let i = 0; i < TRIALS; i++) { hits += X.lweAttack(n, 2 * n, 97, 2).hit; if (i % 3 === 2) await new Promise(r => setTimeout(r)); }
+      res.push({ n, hits, p: hits / TRIALS }); draw(guess);
+    }
+    const half = res.find(r => r.p < .5), zero = res.find((r, i) => res.slice(i).every(q => q.hits === 0)), firstMiss = res.findIndex(r => r.hits < TRIALS - 1), sure = res[(firstMiss < 0 ? res.length : firstMiss) - 1];
+    $('clOut').innerHTML = `At the red points the attack solved at least half of the problems. ${sure ? `It solved at least ${TRIALS - 1} of ${TRIALS} at every size up to <b>${sure.n}</b> unknowns, ` : 'It missed more than one problem even at the smallest size, '}${half ? `first failed more often than it succeeded at <b>${half.n}</b>` : 'and never dropped below half'}${zero ? `, and solved none of the ${TRIALS} from <b>${zero.n}</b> up in this run` : ''}. You guessed ${nf(guess)}.
+      <br><span class="small mute">The numbers move by a size or two between runs, because the problems are random. Each added unknown adds two dimensions.</span>`;
+    running = false; solve('cliff');
+  }
+  on('clGo', 'click', run); draw(0);
+})();
 }
 /* links into a folded Expert part open it */
 const openTarget = () => { const d = document.getElementById(location.hash.slice(1)); if (d && d.tagName === 'DETAILS') d.open = true; };

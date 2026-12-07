@@ -133,6 +133,21 @@ ol.steps{padding-left:1.3em;max-width:72ch}ol.steps li{margin:.5em 0}
 #gapSvg .draw{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1.6s ease-out}#gapSvg.in .draw{stroke-dashoffset:0}
 #gapSvg .pt{opacity:0;transition:opacity .5s}#gapSvg.in .pt{opacity:1}
 .hdn{cursor:default}.hdn.click{cursor:pointer}.hdn rect{transition:fill .4s,stroke .4s}
-@media (prefers-reduced-motion:reduce){#gapSvg .draw{stroke-dashoffset:0}#gapSvg .pt{opacity:1}}
+@media (prefers-reduced-motion:reduce){#gapSvg .draw{stroke-dashoffset:0}#gapSvg .pt{opacity:1}.fl,.kbb i{animation:none}}
 .bt span{background:var(--bg);padding:0 2px;border-radius:2px}
 .game .row label.row{flex:1 1 260px}
+.kb{margin:14px 0 8px}.kb p{margin:14px 0 2px}
+.kbr{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:0 14px;align-items:start;margin:8px 0;font-size:14.5px}
+.kbb{display:flex;height:16px;margin-top:3px}.kbb i{flex:none;min-width:3px;height:100%;border-right:1px solid var(--bg);transform-origin:left;animation:growx .7s ease-out both}
+.kbc{font-size:13px;color:var(--mute)}
+@keyframes growx{from{transform:scaleX(0)}}
+.kf{background:color-mix(in srgb,var(--fc) var(--fs,65%),var(--bg))}
+.kf-sec{--fc:var(--risk)}.kf-pub{--fc:var(--safe)}.kf-seed{--fc:var(--warn)}.kf-sig{--fc:var(--acc)}.kf-etc{--fc:var(--mute)}
+.hexv{max-height:232px;overflow:auto;white-space:pre-wrap;background:var(--panel);border-radius:12px;padding:12px 14px;line-height:1.75;margin:8px 0 18px}
+.hexv span{background:color-mix(in srgb,var(--fc) var(--hs,24%),transparent);border-left:3px solid var(--fc);padding:1px 0 1px 3px}
+.legend2 i.kf{height:10px;width:14px}
+.fl{stroke-dasharray:5 4;animation:flowd 1.3s linear infinite}@keyframes flowd{to{stroke-dashoffset:-9}}
+.fig.kd{max-width:560px}
+.tsl{font-variant-numeric:tabular-nums}.tsl .mono{font-size:13px}
+.cl-pt{animation:fadeup .3s both}
+@media(max-width:600px){.kbr{grid-template-columns:minmax(0,1fr)}}

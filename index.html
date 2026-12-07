@@ -233,7 +233,7 @@
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
     <p>This is the standard tree (BIP-39 and BIP-32) for five addresses of one account. Each key has a private half and a public half. The colour of each arrow says who can walk it backward.</p>
-    <div class="legend2"><span><i style="background:var(--safe)"></i>Hash step: Shor doesn't apply. The only attack is guessing, and there are too many guesses</span><span><i style="background:var(--warn)"></i>"Normal" child step: reversible if the parent's extended public key and one child private key both leak</span><span><i style="background:var(--risk)"></i>Private to public (k·G): Shor reverses it</span></div>
+    <div class="legend2"><span><i style="background:var(--safe)"></i>Hash step: Shor doesn't apply, and no practical way to run it backward is known</span><span><i style="background:var(--warn)"></i>"Normal" child step: reversible if the parent's extended public key and one child private key both leak</span><span><i style="background:var(--risk)"></i>Private to public (k·G): Shor reverses it</span></div>
     <div class="fig wide"><svg id="hdSvg" viewBox="0 0 900 430" role="img" aria-label="Tree of keys: seed phrase, seed, master key, account key, chain key and five address keys, with arrows coloured by whether an attacker can reverse them"></svg></div>
     <div class="game" data-game="hd">
       <div class="gh"><span class="gtag">Challenge</span><b>Take all five addresses with one run of Shor's algorithm</b></div>
@@ -576,7 +576,18 @@
         </div>
       </div>
     </div>
-    <p>In two dimensions you can cheat by looking. Real schemes use 500 to 2,000 dimensions, where there is nothing to look at and the number of combinations to try is astronomical. No algorithm, classical or quantum, is known that does much better than a cleverly organised search.</p>
+    <p>In two dimensions you can cheat by looking. Real schemes use 500 to 2,000 dimensions, where there is nothing to look at. The next toys add dimensions a step at a time.</p>
+    <h3 id="lattice-3d">One more dimension</h3>
+    <p>The same picture in three dimensions: a short private basis (green), a long public basis for the same lattice (red), and a pin. Drag to turn it. Rounding with the long basis usually misses the nearest dot, and it is already hard to tell by eye which dot that is.</p>
+    <div class="lab">
+      <div class="fig"><svg id="l3Svg" viewBox="-32 -32 64 64" role="img" aria-label="A three-dimensional lattice with a short basis, a long basis and a target point. Drag to rotate." style="touch-action:pan-y;cursor:grab"></svg></div>
+      <div class="ctl">
+        <div class="row"><button type="button" id="l3Pin">New pin</button><button type="button" class="ghost" id="l3New">New public basis</button></div>
+        <div class="row" style="margin-top:10px"><button type="button" id="l3Red">Attack: reduce the public basis</button><label class="row" style="margin:0"><input type="checkbox" id="l3Spin" checked> Rotate</label></div>
+        <div class="out" id="l3Out" aria-live="polite"></div>
+      </div>
+    </div>
+    <p>The Attack button runs <b>lattice reduction</b> (the LLL algorithm, from 1982). It keeps subtracting whole multiples of one basis vector from another and reordering them, steering the basis toward short vectors that are close to perpendicular. A single move can leave a vector longer; the basis as a whole gets better. In this toy it has always ended with vectors as short as the private ones, after a dozen or so moves; try a few public bases. A lattice this small protects nothing. Lattice schemes are built around what this attack can no longer do when there are many dimensions.</p>
     <h3>The same hardness as equations: learning with errors</h3>
     <p>There is a second way to see the same problem, and it is the one ML-DSA and ML-KEM use. Take a handful of linear equations in some secret numbers. School algebra solves them instantly. Now add a small error to every right-hand side, a different one each time. The algebra doesn't just get slightly worse answers: it produces nonsense, because elimination multiplies the errors until they swamp everything. This is the <b>learning with errors</b> problem (LWE).</p>
     <div class="game" data-game="lwe">
@@ -586,6 +597,17 @@
     <div class="scroll"><div id="lweTable" class="mono" style="margin-top:10px"></div></div>
     <div class="out" id="lweOut" aria-live="polite"></div>
     </div>
+    <h3 id="lattice-cliff">Add dimensions until the attack stops working</h3>
+    <p>Noisy equations are a nearest-dot problem in disguise. Every right-hand side that noiseless equations could produce is a dot of a lattice. The published right-hand side is a pin dropped near one of those dots, and the noise is the gap between them. So the reduction attack from the 3D toy applies here too, and elimination failing was not the end of the story: given eight equations in four unknowns, reduction gets the secret right more than 99 times in 100.</p>
+    <p>The chart runs that attack for real, on fresh problems with the same clock (97) and noise (−2 to 2) as above, and twice as many equations as unknowns. The attacker takes the shortest vector that reduction finds with every entry inside the noise range and submits it as the noise. Each point is the share of 12 problems where that answer was right, which gives away the secret.</p>
+    <div class="game" data-game="cliff">
+      <div class="gh"><span class="gtag">Challenge</span><b>Find where the attack breaks</b></div>
+      <p>Guess first: at how many unknowns does the attack start failing more often than it succeeds?</p>
+      <div class="row"><label for="clGuess" style="margin:0">My guess</label><input type="number" id="clGuess" min="4" max="100000" style="width:110px"><button type="button" id="clGo">Run the attack</button></div>
+      <div class="fig" style="margin-top:12px;max-width:760px"><svg id="clSvg" viewBox="0 0 640 290" role="img" aria-label="Chart: share of problems the reduction attack solves, against the number of unknowns"></svg></div>
+      <div class="out" id="clOut" aria-live="polite">Nothing has run yet.</div>
+    </div>
+    <p>The attack doesn't fade out gradually. It works nearly every time, and then within a few more unknowns its success rate falls to almost nothing (about 1 in 100 at 36 unknowns), because the shortest vector it can find is no longer short enough to expose the noise. Stronger reduction (the BKZ family) moves that cliff to the right, at a cost that grows exponentially in its block size, the setting that makes it stronger. For scale, the secret in ML-KEM-768 is 768 numbers and the s₁ in ML-DSA-44 is 1,024. The real schemes lay out their equations differently from this chart, so those sizes can't be read off its axis.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> SVP, CVP, SIS, LWE and how the schemes use them</summary><div>
     <ul class="defs">
@@ -597,6 +619,8 @@
     <p>SIS and LWE are at least as hard on average as certain approximate lattice problems (GapSVP, SIVP) are in the worst case (Ajtai 1996; Regev 2005, by a quantum reduction), so an attack that works on random instances would also solve the hardest cases of those problems. (The proofs are for plain lattices and particular parameters; the structured versions in the standards have similar but weaker results.) The best known attacks use lattice reduction (BKZ) with sieving and cost about 2<sup>0.292·β</sup> classically, where β is the block size the attack needs; the usual quantum estimate brings the exponent to about 0.265·β, and other assumptions about quantum memory give slightly different numbers. That's a small constant-factor gain in the exponent, nothing like Shor.</p>
     <p><b>Why "module" and "ring".</b> Plain LWE needs matrices with millions of entries. The standards replace numbers with polynomials modulo xⁿ + 1, so one polynomial does the work of n rows. That shrinks keys from megabytes to about a kilobyte and makes multiplication fast (the number-theoretic transform). The cost is extra algebraic structure, which is the main thing cryptanalysts keep probing.</p>
     <p><b>Babai rounding</b> is the name of the round-each-coefficient method in the first toy.</p>
+    <p><b>Reduction and its cost.</b> LLL runs in polynomial time but only guarantees a vector within a factor exponential in the dimension of the shortest. BKZ with block size β calls an exact shortest-vector solver on β-dimensional blocks and gets closer as β grows. By the usual heuristic estimate the best known solvers (sieving) take about 2<sup>0.292·β</sup> operations, and the best known quantum version lowers the exponent to about 0.26. Those describe known algorithms and are not proven limits. Parameter sets are chosen so the block size an attack would need puts that figure out of reach. The chart's attack is the textbook one: embed the target in the lattice and look for the planted short vector (e, 1).</p>
+    <p><b>Where the public records stand</b> (<a href="https://latticechallenge.org/">Darmstadt lattice challenges</a>, December 2026): a vector short enough to qualify found in a random lattice of dimension 210 (the top entries list sieving as their method), and noisy equations solved with up to 100 unknowns at the lowest noise setting or 40 at a relative error of 0.05. The toy's cliff sits near 30 unknowns because it uses the cheapest attack and a tiny clock.</p>
   </div></details>
 </div></section>
 
@@ -606,18 +630,18 @@
     <p class="lede">ML-DSA proves you know the secret behind a set of noisy equations without showing it. You hide the secret under a big random number, answer a challenge that depends on the message, and send the result. Sometimes the random number doesn't cover the secret well enough. When that happens you throw the attempt away and start again, and nobody ever sees the bad attempt.</p>
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
-    <p>The public key is a learning-with-errors instance: t = A·s₁ + s₂, where s₁ and s₂ are small secret vectors. Signing goes in four steps.</p>
+    <p>The public key is a learning-with-errors instance: t = A·s₁ + s₂, where s₁ and s₂ are small secret vectors. Signing goes in four steps. This is a simplified model; the Expert part lists what the standard adds.</p>
     <ol class="steps">
       <li><b>Mask.</b> Pick a fresh random vector y with entries up to some bound γ.</li>
       <li><b>Challenge.</b> Hash the message together with A·y (rounded) to get a small challenge c. Because c comes from a hash, the signer can't choose it. This replaces the back-and-forth of an interactive proof and is called the <b>Fiat–Shamir transform</b>.</li>
       <li><b>Respond.</b> Compute z = y + c·s₁.</li>
-      <li><b>Check for leaks.</b> If any entry of z is close to the edge of its range, discard everything and go back to step 1. Otherwise the signature is (c, z).</li>
+      <li><b>Check for leaks.</b> If any entry of z is close to the edge of its range, discard everything and go back to step 1. Otherwise the signature is c and z, plus a short hint in the real scheme.</li>
     </ol>
     <p>Step 4 is the "with aborts" part, and the toy below shows why it's there. The secret is one small number s. The bars count how often each value of z turns up across many signatures, separately for challenges c = +1 and c = −1. Without the check, the two blocks are shifted apart by exactly 2s, and anyone can read s off the edges.</p>
     <div class="lab">
       <div class="fig"><svg id="mdSvg" viewBox="0 0 640 310" role="img" aria-label="Two histograms of signature values z, one for challenge plus one and one for challenge minus one"></svg></div>
       <div class="ctl">
-        <label class="row"><input type="checkbox" id="mdRej" checked> Discard attempts where |z| &gt; γ − β (what ML-DSA does)</label>
+        <label class="row"><input type="checkbox" id="mdRej" checked> Discard attempts where |z| &gt; γ − β (ML-DSA's rule, simplified)</label>
         <div class="row" style="margin-top:10px"><button type="button" id="mdGo">Sign 10,000 messages</button><button type="button" class="ghost" id="mdNew">New secret</button></div>
         <div class="out" id="mdOut" aria-live="polite"></div>
       </div>
@@ -629,6 +653,75 @@
       <div class="out" id="mdGame" aria-live="polite"></div>
     </div>
     <p>With the rule on, both charts show the same flat block whatever s is. The signer does more work (ML-DSA-44 needs about four attempts per signature on average) and in return there's no special sampling and no floating point, only integer arithmetic. It still needs a careful implementation, but that relative simplicity is why NIST made it the default.</p>
+    <h3 id="mldsa-worked">One whole signature, with numbers you can read</h3>
+    <p>This toy is ML-DSA with the sizes turned down: three numbers on a clock of 257, where the real scheme has 1,024 numbers on a clock of 8,380,417. The procedure has the same shape as the real one, and what it simplifies is listed under the toy. One term needs defining: the <b>high part</b> of a number is the nearest multiple of 32, written as a count from 0 to 7, so 201 has high part 6 (near the top of the clock the count wraps round to 0). Change the seed, sign, and then read what the verifier does with nothing but the public key.</p>
+    <div class="lab even">
+      <div class="ctl">
+        <label for="tsSeed">Key seed (the one secret you keep)</label><input type="text" id="tsSeed" value="correct horse" style="width:100%" autocomplete="off">
+        <div class="out" id="tsKey" aria-live="polite"></div>
+      </div>
+      <div class="ctl">
+        <label for="tsMsg">Message to sign</label><input type="text" id="tsMsg" value="send 1 ETH to alice" style="width:100%" autocomplete="off">
+        <div class="row" style="margin-top:10px"><button type="button" id="tsSign">Sign again</button></div>
+        <div class="out" id="tsSig" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="ctl">
+      <label for="tsVmsg">Message the verifier was given (edit it to tamper)</label><input type="text" id="tsVmsg" value="send 1 ETH to alice" style="width:100%" autocomplete="off">
+      <div class="row" style="margin-top:10px"><button type="button" class="ghost" id="tsForge">Forge without the key: solve the equations</button><button type="button" class="ghost" id="tsReal">Back to the signer's signature</button></div>
+      <div class="out" id="tsVer" aria-live="polite"></div>
+    </div>
+    <p>So in the toy a signature is two things: a hash (the challenge) and a short list of smallish numbers (the response). The public key is a table of random-looking numbers and one more list, t. Checking means plugging the response into the public equations, rounding, and seeing whether the hash comes out the same. The private key is never needed. The discard rule from the chart above closes the one leak shown there, the response's range shifting with the secret.</p>
+    <p>Real ML-DSA differs from the toy in more than size. Its numbers are polynomials. Its challenge is a polynomial with 39 entries of +1 or −1 where the toy's is a single +1 or −1, which leaves a forger about 2<sup>192</sup> challenges to guess among where the toy leaves 2. Its public key carries only a rounded-off t, and the signature gains a third field, a short hint, that lets the verifier correct for what the rounding dropped. It hashes the public key in with the message, so a signature is tied to one key. And its discard rules have a few more conditions than the two shown here.</p>
+    <div class="game" data-game="sigcheck">
+      <div class="gh"><span class="gtag">Challenge</span><b>Which check catches it?</b></div>
+      <p>The verifier runs two checks: z is small, and the hash comes out the same. Four signatures arrive for the key that the seed "correct horse" gives. Say what the verifier reports for each.</p>
+      <div id="tsQuiz"></div>
+      <div class="out" id="tsQuizOut" aria-live="polite"></div>
+    </div>
+    <h3 id="mldsa-bytes">What real keys and signatures look like</h3>
+    <p>Real keys are the same objects packed into bytes. The bars are to scale, with today's elliptic-curve sizes first for comparison (fields of a few bytes are drawn slightly wide so they stay visible). Red parts must stay secret, green and amber parts are public, and teal parts are the signature.</p>
+    <div id="kbBars" class="kb"></div>
+    <p>And these are actual bytes: an ML-DSA-44 public key and a signature over "send 1 ETH to alice", made by OpenSSL from a public test seed. Nothing in them is readable, which is how it should look. Each colour is a field from the bars.</p>
+    <div class="row"><label for="kbShow" style="margin:0">Show</label><select id="kbShow"><option value="pk">Public key, 1,312 bytes</option><option value="sig">Signature, 2,420 bytes</option></select></div>
+    <div class="legend2" id="kbLegend"></div>
+    <pre class="hexv mono" id="kbHex" tabindex="0" aria-label="Bytes in hexadecimal"></pre>
+    <h3 id="mldsa-keys">Where the keys come from</h3>
+    <p>Everything starts from 32 random bytes. The picture shows how ML-DSA-44 turns that seed into both halves of the key.</p>
+    <div class="fig kd"><svg viewBox="0 0 440 400" role="img" aria-label="ML-DSA key generation: a 32-byte seed is hashed into three values, which expand into the public table A and the small secrets; t equals A times s1 plus s2; t rounded to a multiple of 8,192 goes in the public key">
+      <defs><marker id="kdH" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--safe)"/></marker><marker id="kdL" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--warn)"/></marker><marker id="kdS" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--mute)"/></marker></defs>
+      <g fill="none" stroke-width="2">
+        <path class="fl" d="M220,46V68H75V90" stroke="var(--safe)" marker-end="url(#kdH)"/><path class="fl" d="M220,46V90" stroke="var(--safe)" marker-end="url(#kdH)"/><path class="fl" d="M220,46V68H365V90" stroke="var(--safe)" marker-end="url(#kdH)"/>
+        <path class="fl" d="M75,132V168" stroke="var(--safe)" marker-end="url(#kdH)"/><path class="fl" d="M220,132V168" stroke="var(--safe)" marker-end="url(#kdH)"/><path class="fl" d="M365,132V168" stroke="var(--mute)" marker-end="url(#kdS)"/>
+        <path class="fl" d="M75,214V256" stroke="var(--warn)" marker-end="url(#kdL)"/><path class="fl" d="M220,214V256" stroke="var(--warn)" marker-end="url(#kdL)"/>
+        <path class="fl" d="M115,298V338" stroke="var(--mute)" marker-end="url(#kdS)"/><path class="fl" d="M240,298V338" stroke="var(--mute)" marker-end="url(#kdS)"/>
+      </g>
+      <g fill="var(--bg)" stroke-width="1.5">
+        <rect x="130" y="6" width="180" height="40" rx="7" stroke="var(--risk)"/>
+        <rect x="15" y="92" width="120" height="40" rx="7" stroke="var(--safe)"/><rect x="160" y="92" width="120" height="40" rx="7" stroke="var(--risk)"/><rect x="305" y="92" width="120" height="40" rx="7" stroke="var(--risk)"/>
+        <rect x="15" y="170" width="120" height="44" rx="7" stroke="var(--safe)"/><rect x="160" y="170" width="120" height="44" rx="7" stroke="var(--risk)"/><rect x="305" y="170" width="120" height="44" rx="7" stroke="var(--line)"/>
+        <rect x="45" y="258" width="235" height="40" rx="7" stroke="var(--line)"/>
+        <rect x="25" y="340" width="180" height="52" rx="7" stroke="var(--safe)"/><rect x="215" y="340" width="180" height="52" rx="7" stroke="var(--risk)"/>
+      </g>
+      <g fill="var(--ink)" font-size="14" text-anchor="middle">
+        <text x="220" y="23" font-weight="600">seed ξ</text><text x="220" y="39" font-size="12.5">32 random bytes · secret</text>
+        <text x="75" y="109" font-weight="600">ρ</text><text x="75" y="125" font-size="12.5">32 bytes · public</text>
+        <text x="220" y="109" font-weight="600">ρ′</text><text x="220" y="125" font-size="12.5">64 bytes · secret</text>
+        <text x="365" y="109" font-weight="600">K</text><text x="365" y="125" font-size="12.5">32 bytes · secret</text>
+        <text x="75" y="189" font-weight="600">table A</text><text x="75" y="205" font-size="12.5">4 × 4 polynomials</text>
+        <text x="220" y="189" font-weight="600">s₁ and s₂</text><text x="220" y="205" font-size="12.5">small: −2 to 2</text>
+        <text x="365" y="189" font-weight="600">for signing</text><text x="365" y="205" font-size="12.5">mixed into each y</text>
+        <text x="162" y="275" font-weight="600">t = A·s₁ + s₂</text><text x="162" y="291" font-size="12.5">1,024 numbers of 23 bits</text>
+        <text x="115" y="359" font-weight="600">t₁: t ÷ 8,192, rounded</text><text x="115" y="377" font-size="12.5">10 bits each · public</text>
+        <text x="305" y="359" font-weight="600">t₀: what rounding left</text><text x="305" y="377" font-size="12.5">13 bits each · private</text>
+      </g>
+      <g fill="var(--mute)" font-size="12.5"><text x="228" y="64">SHAKE256</text><text x="83" y="154">expand</text><text x="228" y="154">expand</text><text x="228" y="240" fill="var(--warn)" font-weight="600">the lattice step</text><text x="250" y="322">round each number</text></g>
+    </svg></div>
+    <div class="legend2"><span><i style="background:var(--safe)"></i>Hash step: Shor doesn't apply, and no practical way to run it backward is known</span><span><i style="background:var(--warn)"></i>Lattice step: getting s₁ back from t is the noisy-equations problem</span></div>
+    <p><b>One seed gives one public key.</b> Nothing in the picture is random after the seed, so the same seed always produces the same public key, just as one elliptic-curve private key has exactly one public key. (The first hash also takes in which parameter set is in use, so one seed gives unrelated keys for ML-DSA-44 and ML-DSA-65.) A wallet can keep only the 32-byte seed and rebuild the rest when it needs it. Signing is different: by default it mixes in fresh randomness, so the same key and message give a different signature on each run, and all of them verify. The standard also allows a deterministic mode.</p>
+    <p><b>Many keys from one seed phrase still works.</b> A wallet that wants a thousand accounts hashes its master seed with a counter to get a thousand 32-byte seeds and runs each through the picture. That plays the part of the hardened step in the <a href="#hd">key tree</a>: each child comes from a keyed hash of secret material, and nothing public links the children. (BIP-32 itself adds the left half of that hash to the parent private key, as numbers modulo the curve's order, and keeps the right half as the child's chain code. A post-quantum wallet would use hash output as the child's seed directly.) No wallet standard for it has settled yet.</p>
+    <p><b>Deriving public keys without the private key does not carry over.</b> An elliptic-curve wallet can give a server its extended public key and let the server compute fresh receiving addresses, because adding a number to a private key adds the matching point to the public key. An ML-DSA public key is a rounded A·s₁ + s₂ whose secrets must stay small, and it has no standardized operation of that kind. Research designs exist for other lattice signatures. For now, a watch-only server has to be handed each address or public key ahead of time.</p>
+    <p><b>Is a fresh key per payment still worth it?</b> Elliptic-curve wallets had two reasons: privacy, and keeping the public key behind a hash until the coins are spent. Hiding an unused public key denies any attack on the key its starting point. The part of that benefit that came from Shor's algorithm largely disappears once the key itself resists Shor. The privacy reason is unchanged. On an account-based chain like Base an account keeps one address anyway, and a contract wallet that was built to allow it can replace its key without moving.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> Parameters, sizes, and the details the toy skips</summary><div>
     <div class="scroll"><table>
@@ -643,9 +736,9 @@
       </tbody>
     </table></div>
     <p><b>The ring.</b> Polynomials of degree below 256 with coefficients mod q = 8,380,417, multiplied modulo x²⁵⁶ + 1. q is chosen so the number-theoretic transform applies, which makes multiplication about as cheap as addition.</p>
-    <p><b>Verification.</b> Check that z is within its bound, then compute A·z − c·t₁·2ᵈ, where t₁ is the high part of t, the only part of t the public key carries. That equals A·y − c·s₂ plus a small error from the dropped low bits of t. The signer has already thrown away attempts where c·s₂ could change the high bits, and the signature includes a short "hint" that corrects for the dropped bits. So the verifier recovers the same high bits the signer hashed, and hashing them with the message must give back the challenge. (In the standard, the signature carries a short seed c̃ that c is expanded from, and c̃ is what the hash must reproduce.)</p>
-    <p><b>Size tricks.</b> A is expanded from a 32-byte seed. The low bits of t are dropped from the public key, and the hint makes up for them.</p>
-    <p><b>Randomness.</b> ML-DSA is "hedged" by default: the mask y is derived from the private key, the message and fresh randomness together. If the random number generator fails it degrades to deterministic signing, which is still safe. Compare ECDSA, where a repeated nonce gives away the key.</p>
+    <p><b>Verification.</b> Check that z is within its bound, then compute A·z − c·t₁·2ᵈ. Each number of t is split as t = 2ᵈ·t₁ + t₀ with d = 13 and t₀ between −4,095 and 4,096, and t₁ is the only part the public key carries. So the result equals A·y − c·s₂ + c·t₀. The signer has already thrown away attempts where c·s₂ could change the high bits, and the signature includes a short "hint" that corrects for the c·t₀ term. So the verifier recovers the same high bits the signer hashed, and hashing them with the message must give back the challenge. (In the standard, the signature carries a short seed c̃ that c is expanded from, and c̃ is what the hash must reproduce.)</p>
+    <p><b>Size tricks.</b> A is expanded from a 32-byte seed. Only t₁ goes in the public key, and the hint makes up for the missing t₀.</p>
+    <p><b>Randomness.</b> ML-DSA is "hedged" by default: the mask y is derived from the private key, the message and fresh randomness together. If that randomness turns out to be weak or repeated, the signature is still safe, because the mask also depends on the private key and the message. (If the generator reports an error, signing stops. A deterministic mode exists as a separate option.) Compare ECDSA, where a repeated nonce gives away the key.</p>
     <p><b>Things an integrator will hit.</b> Signing time varies with the number of attempts. ML-DSA has no way to recover the public key from a signature, so the public key has to be sent or stored. FIPS 204 also defines a pre-hash variant (HashML-DSA) and a context string; they are not interchangeable with plain ML-DSA, and both sides have to agree on which is in use.</p>
   </div></details>
 </div></section>
@@ -740,7 +833,7 @@
     <p><b>Sign:</b> hash a 40-byte salt and the message to c; use the fast Fourier sampler to find short (s₁, s₂) with s₁ + s₂·h = c; publish the salt and a compressed s₂. <b>Verify:</b> compute s₁ = c − s₂·h and check the length of (s₁, s₂). One polynomial multiplication, with integers only, so verification is simple and fast even though signing is not.</p>
     <p><b>The framework</b> is GPV (Gentry, Peikert, Vaikuntanathan, 2008): hash-and-sign with a trapdoor sampler whose output distribution is independent of the trapdoor. The leak on rounding is the Nguyen–Regev "learning a parallelepiped" attack (2006).</p>
     <p><b>Key recovery.</b> The Falcon specification describes a key-recovery mode in which the public key can be computed from the signature, as with ecrecover. The signature roughly doubles in size and the public key shrinks to a hash, so the total is about the same.</p>
-    <p><b>Standard status.</b> FIPS 206 was not final at the time of writing, partly because of the floating-point sampler. Signature length varies slightly; the 666 bytes for Falcon-512 is the padded maximum.</p>
+    <p><b>Standard status.</b> FIPS 206 was not final at the time of writing, partly because of the floating-point sampler. Falcon's compressed signatures vary in length. The 666 bytes quoted for Falcon-512 is the padded format, which is always exactly that long.</p>
   </div></details>
 </div></section>
 
@@ -978,6 +1071,11 @@
       <a href="https://csrc.nist.gov/projects/post-quantum-cryptography">NIST post-quantum project (FIPS 206 status)</a>
       <a href="https://csrc.nist.gov/pubs/ir/8547/final">NIST IR 8547: transition timeline</a>
       <a href="https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption">NIST selects HQC</a></div>
+    <div><b>Lattices and post-quantum wallets</b>
+      <a href="https://latticechallenge.org/">Darmstadt lattice challenges: public attack records</a>
+      <a href="https://eprint.iacr.org/2020/1149">Alkeilani Alkadri et al.: Deterministic wallets in a quantum world (2020)</a>
+      <a href="https://eips.ethereum.org/EIPS/eip-8499">ERC-8499 (draft): hash-based key derivation from BIP-39</a>
+      <a href="https://eips.ethereum.org/EIPS/eip-8051">EIP-8051 (draft): precompile for ML-DSA verification</a></div>
     <div><b>Elliptic curves and wallets</b>
       <a href="https://andrea.corbellini.name/2015/05/17/elliptic-curve-cryptography-a-gentle-introduction/">Andrea Corbellini: ECC, a gentle introduction</a>
       <a href="https://blog.cloudflare.com/a-relatively-easy-to-understand-primer-on-elliptic-curve-cryptography/">Cloudflare: a primer on ECC</a>
@@ -1017,6 +1115,8 @@
 <script src="js/sha3.js"></script>
 <script src="js/cx.js"></script>
 <script src="js/toys.js"></script>
+<script src="js/lat.js"></script>
+<script src="js/mldsa-sample.js"></script>
 <script src="js/primer.js"></script>
 </body>
 </html>
