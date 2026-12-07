@@ -460,7 +460,7 @@
     <p>The upper line shows published estimates of the physical qubits needed to break a key. The lower points are the largest processors built. The vertical axis is logarithmic: each gridline is ten times the one below.</p>
     <div class="fig wide"><svg id="gapSvg" viewBox="0 0 900 380" role="img" aria-label="Chart of estimated physical qubits needed to break RSA-2048 and secp256k1 falling over time, against the size of the largest quantum processors built"></svg></div>
     <p class="small mute">Qubit count is a crude measure. The 2025 atom array is a record for trapping and holding qubits and has not yet run as a full computer. The estimates assume every qubit works together at an error rate around one in a thousand for the whole run, which is harder than building a large chip. Sources are in the <a href="#refs">references</a>.</p>
-    <p>NIST's transition plan (IR 8547) sets its own dates for US government systems regardless of when the machine arrives: elliptic-curve and RSA signatures are deprecated after 2030 and disallowed after 2035. Google has set 2029 for its own migration.</p>
+    <p>Some organisations have set dates that don't depend on when the machine arrives. NIST's transition plan for US government systems (IR 8547) starts deprecating elliptic-curve and RSA signatures in 2030 and disallows them after 2035. Google has set 2029 for its own migration.</p>
     <h3>Why start before anyone knows the date</h3>
     <p>Migration takes time, and users have to move their own keys. If building the upgrade and moving everyone over take longer than the machine takes to arrive, some keys are still exposed when it does. This rule of thumb is known as Mosca's inequality.</p>
     <div class="lab even">

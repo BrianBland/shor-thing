@@ -246,7 +246,7 @@ function quiz(host, items, options, done) {
     ['State', S, 'Keccak', 'Accounts and storage are committed in a Merkle tree built with Keccak-256.', 'Nothing useful. Grover only halves the effective bits of a 256-bit hash.'],
     ['Batch to L1', R, 'ECDSA + KZG', 'The batcher posts data to Ethereum in an ECDSA-signed transaction; blob data is committed with KZG, which is built on pairings.', 'Forge batcher transactions, or open a blob commitment to different data.'],
     ['Proofs', R, 'SNARK, TEE', 'Validity proofs are usually wrapped in a pairing-based SNARK for cheap checking on L1; TEE attestations are signed with elliptic-curve keys.', 'Forge a proof or an attestation of a state that never happened.'],
-    ['Ethereum L1', R, 'BLS', 'Validators sign with BLS; bridge and upgrade contracts are controlled by ECDSA multisigs.', 'Outside the rollup\'s control: it follows Ethereum\'s own migration.'],
+    ['Ethereum L1', R, 'BLS', 'Validators sign with BLS. The rollup\'s bridge and upgrade contracts are controlled by ECDSA multisigs.', 'Forged validator signatures are a problem for Ethereum\'s own migration to solve. The multisig keys are the rollup\'s to replace.'],
   ];
   const chip = { r: ['r', 'Shor breaks it'], s: ['s', 'Holds'], w: ['w', 'Partly protected'] };
   let sel = 0, timer;
