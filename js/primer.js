@@ -115,6 +115,61 @@ function quiz(host, items, options, done) {
   on('elNew', 'click', fresh); fresh();
 })();
 
+/* ---------- ECDSA: the recovery value v ---------- */
+(function recid() {
+  const N = 79, P = 97, G = [1, 28], PTS = C.tpoints(P, 7), svg = $('rvSvg');
+  const neg = A => A && [A[0], P - A[1]], same = (A, B) => A && B && A[0] === B[0] && A[1] === B[1];
+  /* every point whose x could have produced r, the v that names it, and the public key it implies: Q = r⁻¹·(s·R − z·G) */
+  const recover = (r, s, z) => PTS.filter(p => p[0] % N === r).map(R => ({
+    v: (R[1] & 1) + (R[0] >= N ? 2 : 0), R,
+    Q: C.tmul(C.tinv(r, N), C.tadd(C.tmul(s, R, P), neg(C.tmul(z, G, P)), P), P),
+  })).sort((a, b) => a.v - b.v);
+  window.ecRecover = recover;
+  const X = x => 14 + x * 4.0, Y = y => 286 - y * 2.8;
+  let sel = 0, cs = [], anim = 0;
+  function frame(t) {
+    const S = window.ECSIG, c = cs.find(k => k.v === sel);
+    if (!S || !c) { svg.innerHTML = ''; return; }
+    const lab = (q, txt, col, dy = 5) => `<text x="${X(q[0]) + (q[0] > 48 ? -13 : 13)}" y="${Y(q[1]) + dy}" font-size="14" font-weight="700" text-anchor="${q[0] > 48 ? 'end' : 'start'}" style="fill:${col};paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round">${txt}</text>`;
+    const keyLab = (q, from, txt, col) => `<text x="${Math.max(62, Math.min(358, X(q[0])))}" y="${Y(q[1]) + (Y(from[1]) > Y(q[1]) ? -15 : 25)}" font-size="14" font-weight="700" text-anchor="middle" style="fill:${col};paint-order:stroke;stroke:var(--panel);stroke-width:5px;stroke-linejoin:round">${txt}</text>`;
+    let o = LAT.arrowDefs('rvA', 'var(--acc)');
+    PTS.forEach(([x, y]) => o += `<circle cx="${X(x)}" cy="${Y(y)}" r="3" fill="var(--mute)" opacity=".45"/>`);
+    [...new Set(cs.map(k => k.R[0]))].forEach(x => o += `<line x1="${X(x)}" y1="6" x2="${X(x)}" y2="294" stroke="var(--warn)" stroke-width="2" stroke-dasharray="5 4"/>`);
+    const hit = same(c.Q, S.Q);
+    if (!hit) o += `<circle cx="${X(S.Q[0])}" cy="${Y(S.Q[1])}" r="10" fill="none" stroke="var(--safe)" stroke-width="2.5"/>` + keyLab(S.Q, S.R, 'the wallet\'s key', 'var(--safe)');
+    if (c.Q) {
+      const x1 = X(c.R[0]), y1 = Y(c.R[1]), x2 = X(c.Q[0]), y2 = Y(c.Q[1]);
+      o += `<line x1="${x1}" y1="${y1}" x2="${x1 + (x2 - x1) * t}" y2="${y1 + (y2 - y1) * t}" stroke="var(--acc)" stroke-width="2" marker-end="url(#rvA)"/>`;
+      if (t === 1) o += `<circle cx="${x2}" cy="${y2}" r="8" fill="${hit ? 'var(--safe)' : 'var(--risk)'}"/>` + keyLab(c.Q, hit ? S.R : c.R, hit ? 'the wallet\'s key' : 'a different key', hit ? 'var(--safe)' : 'var(--risk)');
+    }
+    cs.forEach(k => o += `<circle cx="${X(k.R[0])}" cy="${Y(k.R[1])}" r="8" fill="${k === c ? 'var(--acc)' : 'var(--bg)'}" stroke="var(--acc)" stroke-width="2.5"/>` + lab(k.R, `v = ${k.v}`, 'var(--ink)'));
+    svg.innerHTML = o;
+  }
+  function say() {
+    const S = window.ECSIG, c = cs.find(k => k.v === sel);
+    if (!S || !c) { $('rvOut').textContent = 'Step 3 has no valid signature right now. Pick another nonce there.'; return; }
+    const hit = same(c.Q, S.Q), pt = q => `(${q[0]}, ${q[1]})`;
+    $('rvOut').innerHTML = `The signature says r = <b>${S.r}</b>, which is only an x-coordinate. ${cs.length} points fit it: ${cs.map(k => pt(k.R)).join(', ')}. v = ${c.v} picks <b>${pt(c.R)}</b>, the one with ${c.v & 1 ? 'odd' : 'even'} y.<br>` +
+      `Public key = r⁻¹ · (s·R − z·G) = ${c.Q ? `<b>${pt(c.Q)}</b> <span class="chip ${hit ? 's' : 'r'}">${hit ? 'the wallet\'s key' : 'a different key'}</span>` : 'no point at all'}<br>` +
+      (hit ? `This is the v the signer sent. A node hashes this key to get the sender's address. Now try ${cs.length > 2 ? 'another' : 'the other'} value.`
+        : c.Q ? 'A real key, but not this wallet\'s. A node would hash it into a different address and treat the transaction as coming from that account.'
+          : 'With this v the arithmetic gives no point, so a node would reject the signature.') +
+      (cs.some(k => k.v > 1) ? '<br><span class="small mute">v = 2 and 3 mean the x-coordinate was 79 or more before it was reduced mod 79. This toy hits that case often because 97 is well above 79. On secp256k1 the two numbers are so close that it happens about once in 2¹²⁸ signatures, and Ethereum accepts only 0 and 1.</span>' : '');
+  }
+  const go = () => { say(); const id = ++anim; tween(500, t => { if (id === anim) frame(t); }); };
+  function refresh() {                      // step 3 produced a new signature: start from the v the signer sent
+    const S = window.ECSIG; cs = S ? recover(S.r, S.s, S.z) : []; sel = S ? S.v : 0;
+    $('rvPick').innerHTML = cs.map(k => `<button type="button" data-v="${k.v}" aria-pressed="${k.v === sel}">v = ${k.v}</button>`).join('');
+    go();
+  }
+  on('rvPick', 'click', e => {
+    const b = e.target.closest('[data-v]'); if (!b) return; sel = +b.dataset.v;
+    $('rvPick').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));   // in place, so keyboard focus stays on the button
+    go();
+  });
+  window.onECSIG = refresh; refresh();
+})();
+
 /* ---------- ECDSA: spot the reused nonce ---------- */
 (function nonce() {
   const N = 79, P = 97, G = [1, 28], m = a => ((a % N) + N) % N, inv = a => C.tinv(m(a), N);
@@ -696,6 +751,7 @@ $('gloss').innerHTML = [
   ['Precompile', 'A contract built into the EVM that runs native code, used for cryptography that would be too slow in bytecode.'],
   ['Preimage, collision', 'A preimage is an input that hashes to a given output. A collision is any two inputs with the same hash. Collisions are much easier to find.'],
   ['Q-day', 'The day a quantum computer can break the public-key cryptography in use.'],
+  ['Recovery value (v)', 'The third part of an Ethereum signature: one bit saying which of two possible nonce points the signer used. With it, anyone can compute the signer\'s public key from the signature.'],
   ['Rejection sampling', 'Discarding outputs that would leak the secret, and trying again. ML-DSA\'s "aborts".'],
   ['Stateful', 'A signer that must remember which one-time keys are spent (XMSS, LMS). SLH-DSA is stateless.'],
   ['Toffoli gate', 'A three-qubit gate. Counting them is the usual way to cost a quantum algorithm.'],

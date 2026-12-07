@@ -95,7 +95,9 @@ function drawECDSA() {
   const d = +$('kk').value, Q = MULT[d], msg = $('msg').value, vmsg = $('vmsg').value;
   let n = Math.max(1, Math.min(78, Math.round(+$('nonce').value) || 1));
   const z = tz(msg), R = ptMul(n), r = R[0] % TN, s = tm(ti(n) * (z + r * d));
-  let o = `<b>Signing</b> (uses secrets d = ${d} and nonce ${n})<br>hash(message) mod 79 → z = ${z}<br>R = nonce·G = (${R[0]}, ${R[1]}), r = R.x mod 79 = <b>${r}</b><br>s = nonce⁻¹ · (z + r·d) mod 79 = <b>${s}</b><br>Signature = (r, s) = <b>(${r}, ${s})</b>`;
+  const v = (R[1] & 1) + (R[0] >= TN ? 2 : 0);   // recovery value: is R's y odd, plus 2 if reducing x mod 79 lost anything
+  window.ECSIG = r && s ? { r, s, z, v, R, Q } : null; if (window.onECSIG) window.onECSIG();
+  let o = `<b>Signing</b> (uses secrets d = ${d} and nonce ${n})<br>hash(message) mod 79 → z = ${z}<br>R = nonce·G = (${R[0]}, ${R[1]}), r = R.x mod 79 = <b>${r}</b><br>s = nonce⁻¹ · (z + r·d) mod 79 = <b>${s}</b><br>Signature = (r, s) = <b>(${r}, ${s})</b>, with recovery value v = <b>${v}</b> (<a href="#recid">step 4</a>)`;
   if (r === 0 || s === 0) { $('ecdsaOut').innerHTML = o + '<br><span class="warn">r or s came out 0; real ECDSA retries with a new nonce. Pick another.</span>'; return; }
   const z2 = tz(vmsg), w = ti(s), u1 = tm(z2 * w), u2 = tm(r * w);
   const X = C.tadd(ptMul(u1), u2 === 0 ? null : C.tmul(u2, Q, TP), TP);

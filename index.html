@@ -156,12 +156,12 @@
     </tbody>
   </table>
     <h3>3. Signing with it: ECDSA</h3>
-    <p>To sign, ECDSA picks a fresh random number called the <b>nonce</b>, hops that many times from G, and mixes the landing point with the message hash and the private key. The result is two numbers, (r, s). The verifier combines r, s, the message hash and the public key, and checks that the hops land back on r. They never see the private key or the nonce. The private key comes from the slider above; edit the second message to see a tampered message fail.</p>
+    <p>To sign, ECDSA picks a fresh random number called the <b>nonce</b>, hops that many times from G, and mixes the landing point with the message hash and the private key. The result is two numbers, (r, s). (Ethereum adds a third, v, which is step 4.) The verifier combines r, s, the message hash and the public key, and checks that the hops land back on r. They never see the private key or the nonce. The private key comes from the slider above; edit the second message to see a tampered message fail.</p>
   <div class="lab even">
     <div class="ctl">
       <label for="msg">Message you sign</label><input type="text" id="msg" value="send 1 ETH to alice" style="width:100%">
       <label for="nonce">Nonce (secret, never reuse)</label>
-      <div class="row"><input type="number" id="nonce" min="1" max="78" value="17" style="width:110px"><button type="button" class="ghost" id="rndNonce">Random</button></div>
+      <div class="row"><input type="number" id="nonce" min="1" max="78" value="33" style="width:110px"><button type="button" class="ghost" id="rndNonce">Random</button></div>
       <label for="vmsg">Message the verifier checks (edit to tamper)</label><input type="text" id="vmsg" value="send 1 ETH to alice" style="width:100%">
     </div>
     <div class="ctl"><div id="ecdsaOut" class="out" aria-live="polite" style="margin-top:0"></div></div>
@@ -172,7 +172,18 @@
       <div id="nrList" class="picks" role="group" aria-label="Signatures"></div>
       <div class="out" id="nrOut" aria-live="polite"></div>
     </div>
-    <h3>4. At full size</h3>
+    <h3 id="recid">4. The third number: v</h3>
+    <p>An Ethereum signature has three parts: (r, s, v). The third exists because r throws information away. r is only the x-coordinate of the nonce point R, and every x-coordinate on the curve belongs to two points: R and its mirror image −R. v is one bit that says which of the two the signer used.</p>
+    <p>That bit lets anyone work backward from a signature to the signer's public key, so a transaction doesn't carry the key and doesn't even name its sender. A node recovers the key, hashes it, and the result is the "from" address. The figure uses the signature from step 3. Switch v and watch a different key come out.</p>
+    <div class="lab">
+      <div class="fig"><svg id="rvSvg" viewBox="0 0 420 300" role="img" aria-label="The toy curve with a vertical line at x equals r, the candidate nonce points on that line, and the public key recovered from the selected one"></svg></div>
+      <div class="ctl">
+        <div class="picks" id="rvPick" role="group" aria-label="Recovery value v" style="margin-top:0"></div>
+        <div class="out" id="rvOut" aria-live="polite"></div>
+      </div>
+    </div>
+    <p>Two things follow. Sending one transaction publishes your public key, because anyone can run this recovery, and that is what <a href="#qday">exposes an account to Shor</a>. And the trick belongs to elliptic curves: the NIST post-quantum signatures have no v, so the public key has to <a href="#cost">travel with the signature or be stored</a>.</p>
+    <h3>5. At full size</h3>
   <div class="ctl">
     <div class="row"><button type="button" id="genKey">Generate a real secp256k1 key</button><span class="small mute">Made in your browser; don't fund it.</span></div>
     <div id="realKey" class="out" aria-live="polite"></div>
@@ -199,7 +210,7 @@
     <div class="row"><button type="button" id="reuse">Run the algebra on the slider key</button></div>
     <div class="out" id="reuseOut" aria-live="polite"></div>
   </div></details>
-  <details class="deep"><summary><span class="lv l3">Expert</span> secp256k1 parameters, ecrecover, P-256, Schnorr, BLS</summary><div>
+  <details class="deep"><summary><span class="lv l3">Expert</span> secp256k1 parameters, ecrecover and how v is encoded, P-256, Schnorr, BLS</summary><div>
     <table class="stack"><tbody>
       <tr><td>p</td><td class="mono">FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFE FFFFFC2F</td></tr>
       <tr><td>n</td><td class="mono">FFFFFFFF FFFFFFFF FFFFFFFF FFFFFFFE BAAEDCE6 AF48A03B BFD25E8C D0364141</td></tr>
@@ -207,7 +218,9 @@
       <tr><td>G.y</td><td class="mono">483ADA77 26A3C465 5DA4FBFC 0E1108A8 FD17B448 A6855419 9C47D08F FB10D4B8</td></tr>
     </tbody></table>
     <p><b>Why this curve.</b> The coefficients a = 0, b = 7 and a prime just below 2²⁵⁶ make the arithmetic fast, and none of the constants are unexplained.</p>
-    <p><b>ecrecover.</b> An Ethereum signature is 65 bytes (r, s, v), and the public key can be computed from it. That saves sending the key, and it means <a href="#qday">every account that has sent a transaction has published its public key</a>. The NIST post-quantum signatures have no such trick in their standard form, so the public key has to travel with the signature or be stored on chain.</p>
+    <p><b>ecrecover.</b> Given (r, s, v) and the message hash z, recovery computes Q = r⁻¹ · (s·R − z·G), where R is the point with x = r that v selects. That saves sending the key, and it means <a href="#qday">every account that has sent a transaction has published its public key</a>. The NIST post-quantum signatures have no such trick in their standard form, so the public key has to travel with the signature or be stored on chain.</p>
+    <p><b>How v is written down.</b> The value underneath is 0 or 1: is R's y-coordinate odd. It has three encodings. The ecrecover precompile and off-chain signatures (personal_sign, EIP-712) use 27 or 28, a convention inherited from Bitcoin. Legacy transactions since EIP-155 use 35 + 2 × chain ID + the bit, which ties a signature to one chain: on Base (chain ID 8453) that is 16941 or 16942. Typed transactions (EIP-2930, EIP-1559 and later) carry the bit itself in a field named yParity. EIP-2098 packs the bit into the top of s to get a 64-byte signature. The values 2 and 3 exist in principle, for when R's x-coordinate is n or more, which is the extra case the toy shows; Ethereum doesn't accept them.</p>
+    <p><b>Two signatures for one message.</b> If (r, s) is valid then so is (r, n − s), with the opposite v. Ethereum transactions accept only the lower s, so that nobody can turn a signature into its twin (EIP-2). The ecrecover precompile accepts both, so a contract that treats a signature as a unique ID has to check s itself; the common libraries do.</p>
     <p><b>P-256 (secp256r1).</b> The curve used by passkeys, secure enclaves and most of TLS. Different constants, same math, same weakness.</p>
     <p><b>Schnorr (BIP-340)</b> signatures have a linear checking equation. That lets several signers produce one joint signature (MuSig2) and lets many signatures be checked in one batch. <b>BLS</b>, used by Ethereum validators, adds a pairing so thousands of signatures compress into one. Both rest on the same discrete-logarithm problem as ECDSA, and Shor's algorithm breaks all of them.</p>
   </div></details>
@@ -447,7 +460,7 @@
     <p><b>"Harvest now, decrypt later"</b> is a different problem. It's about encryption: someone records encrypted traffic today and decrypts it once they have a quantum computer. That is why browsers already use post-quantum key exchange. It doesn't apply to signatures in the same way: there is nothing to decrypt, and a transaction that is already in the chain stays there. (Signed documents that must be trusted for decades are a separate concern.) It doesn't apply to chain data either, which is public anyway. It does apply to private traffic around a chain: RPC requests, key-management systems, internal services.</p>
   </div>
   <details class="deep"><summary><span class="lv l3">Expert</span> Why every active Ethereum-style account is exposed</summary><div>
-    <p>An Ethereum-style transaction carries a signature (r, s and a recovery value: 65 bytes in the usual compact form) and no public key. Nodes recover the public key from the signature and the transaction hash (ecrecover), then hash it to get the sender address. So one signed transaction, or one signed off-chain message such as a permit, is enough for anyone to compute the account's public key. Accounts are reused by design, so the Bitcoin habit of "a fresh address for every payment" doesn't help here.</p>
+    <p>An Ethereum-style transaction carries a signature (r, s and the <a href="#recid">recovery value v</a>: 65 bytes in the usual compact form) and no public key. Nodes recover the public key from the signature and the transaction hash (ecrecover), then hash it to get the sender address. So one signed transaction, or one signed off-chain message such as a permit, is enough for anyone to compute the account's public key. Accounts are reused by design, so the Bitcoin habit of "a fresh address for every payment" doesn't help here.</p>
     <p>Smart-contract accounts decide for themselves what counts as a valid signature. If the owner is an ECDSA key or a passkey, the account is as exposed as that key, but the owner can be changed without changing the address. Plain accounts have no such option, which is why a migration path for them needs protocol support.</p>
   </div></details>
 </div></section>

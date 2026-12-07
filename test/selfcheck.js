@@ -35,6 +35,27 @@
   }
 
   click('crack'); click('reuse'); check('brute force and nonce algebra', /Found k/.test($('crackOut').textContent) && /recovered/.test($('reuseOut').textContent));
+  {
+    // v, pure: over every key and nonce, exactly one candidate recovers the wallet's key, it is the signer's own R, and v means what the text says
+    const C = window.CX, N = 79, P = 97, G = [1, 28], m = a => ((a % N) + N) % N; let sigs = 0, wrong = 0, high = 0;
+    for (let d = 1; d < N; d++) { const Q = C.tmul(d, G, P).join(); for (let k = 1; k < N; k++) {
+      const z = (3 * d + 5 * k) % N, R = C.tmul(k, G, P), r = R[0] % N, s = m(C.tinv(k, N) * (z + r * d)); if (!r || !s) continue; sigs++;
+      const cs = window.ecRecover(r, s, z), hits = cs.filter(c => c.Q && c.Q.join() === Q);
+      if (hits.length !== 1 || hits[0].R.join() !== R.join() || !cs.every(c => (c.v & 1) === (c.R[1] & 1) && (c.v > 1) === (c.R[0] >= N))) wrong++;
+      if (hits[0] && hits[0].v > 1) high++;
+    } }
+    check('v: recovery finds exactly the signer\'s key', sigs > 5000 && wrong === 0 && high > 0, `${sigs} signatures, ${wrong} wrong, ${high} with v above 1`);
+    // v, on the page: the v step 3 reports must select the wallet's key, and every other button must not
+    let pageBad = 0, flips = 0;
+    for (let k = 1; k < N; k++) {
+      set('nonce', k); const S = window.ECSIG; if (!S) continue;
+      const pressed = () => $('rvPick').querySelector('[aria-pressed="true"]');
+      if (+pressed().dataset.v !== S.v || !new RegExp(`v = <b>${S.v}</b>`).test($('ecdsaOut').innerHTML) || !/the wallet's key/.test($('rvOut').textContent)) pageBad++;
+      for (const b of $('rvPick').querySelectorAll('[aria-pressed="false"]')) { click(b); flips++; if (pressed() !== b || /the wallet's key/.test($('rvOut').textContent)) pageBad++; }
+    }
+    set('nonce', 33);
+    check('v: the page starts on the signer\'s v and other values give other keys', pageBad === 0 && flips > 70, `${flips} flips, ${pageBad} wrong`);
+  }
   click('stPlay'); check('stack', $('stOut').textContent.includes('Wallet') && $('stTable').rows.length === 10);
 
   click('qbR'); click('qbH'); check('qubit: H gives 50/50', /\+0\.71.*\+0\.71/.test($('qbOut').textContent), $('qbOut').textContent.slice(0, 60));
