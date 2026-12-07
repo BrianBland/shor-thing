@@ -455,7 +455,7 @@
     <p>There are two ways to attack, and they need machines of different speeds.</p>
     <div class="two">
       <div><b class="bh">Attack keys at rest</b><p>Take a public key that is already on chain, spend hours or days computing its private key, then drain the account. No time pressure. This is the main risk, and it applies to almost every active account.</p></div>
-      <div><b class="bh">Attack keys in flight</b><p>Watch for a transaction, compute the private key before it is included, and replace it with your own. This needs a break in less time than inclusion takes. It is most plausible on chains with slow blocks and public mempools. A rollup with one sequencer, a private mempool and two-second blocks leaves much less room.</p></div>
+      <div><b class="bh">Attack keys in flight</b><p>Watch for a transaction, compute the private key before it is included, and replace it with your own. This needs a break in less time than inclusion takes. It is most plausible on chains with slow blocks and public mempools. A rollup with one sequencer, a private mempool and 200-millisecond blocks leaves much less room.</p></div>
     </div>
     <p><b>"Harvest now, decrypt later"</b> is a different problem. It's about encryption: someone records encrypted traffic today and decrypts it once they have a quantum computer. That is why browsers already use post-quantum key exchange. It doesn't apply to signatures in the same way: there is nothing to decrypt, and a transaction that is already in the chain stays there. (Signed documents that must be trusted for decades are a separate concern.) It doesn't apply to chain data either, which is public anyway. It does apply to private traffic around a chain: RPC requests, key-management systems, internal services.</p>
   </div>
@@ -847,7 +847,7 @@
   <div class="lab even">
     <div class="ctl">
       <label for="tps">Throughput: <b id="tpsv"></b> transactions per second</label><input type="range" id="tps" min="1" max="4" step="0.01" value="3">
-      <label for="btime">Block time (seconds)</label><input type="number" id="btime" value="2" min="0.05" step="0.05" style="width:120px">
+      <label for="btime">Block time (milliseconds)</label><input type="number" id="btime" value="200" min="50" step="50" style="width:120px">
       <label class="row"><input type="checkbox" id="withPk" checked> Public key travels with each transaction</label>
     </div>
     <div class="ctl"><div id="tpsOut" style="margin-top:0"></div></div>

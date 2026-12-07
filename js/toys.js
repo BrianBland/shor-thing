@@ -347,12 +347,12 @@ function bars() {
 }
 $('logScale').addEventListener('input', bars); bars();
 function tpsCalc() {
-  const tps = Math.round(10 ** +$('tps').value), bt = Math.max(0.05, +$('btime').value || 2), pk = $('withPk').checked; $('tpsv').textContent = nf(tps);
+  const tps = Math.round(10 ** +$('tps').value), ms = Math.max(50, +$('btime').value || 200), bt = ms / 1000, pk = $('withPk').checked; $('tpsv').textContent = nf(tps);
   const per = s => s.sig + (pk && s.n !== 'ECDSA secp256k1' ? s.pk : 0), base = per(SZ[0]);
   const rows = SZ.filter(s => s.n !== 'BLS12-381' && s.n !== 'Schnorr BIP-340'), mx = Math.max(...rows.map(per));
-  const human = b => b >= 1e9 ? f2(b / 1e9, 1) + ' GB' : b >= 1e6 ? f2(b / 1e6, 1) + ' MB' : b >= 1e3 ? f2(b / 1e3, 1) + ' KB' : b + ' B';
+  const human = b => b >= 1e9 ? f2(b / 1e9, 1) + ' GB' : b >= 1e6 ? f2(b / 1e6, 1) + ' MB' : b >= 1e3 ? f2(b / 1e3, 1) + ' KB' : nf(b) + ' B';
   $('tpsOut').innerHTML = `<table><thead><tr><th>Scheme</th><th class="n">Per block</th><th class="n">Per day</th><th class="n">vs ECDSA</th></tr></thead><tbody>` +
-    rows.map(s => `<tr><td>${s.n}</td><td class="n">${human(per(s) * tps * bt)}</td><td class="n">${human(per(s) * tps * 86400)}</td><td class="n ${s.q ? '' : 'risk'}">${f2(per(s) / base, 0)}×</td></tr>`).join('') + `</tbody></table><p class="small mute" style="margin-bottom:0">Signature${pk ? ' plus public key' : ''} bytes only, at ${nf(tps)} tx/s and ${bt}s blocks.</p>`;
+    rows.map(s => `<tr><td>${s.n}</td><td class="n">${human(per(s) * tps * bt)}</td><td class="n">${human(per(s) * tps * 86400)}</td><td class="n ${s.q ? '' : 'risk'}">${f2(per(s) / base, 0)}×</td></tr>`).join('') + `</tbody></table><p class="small mute" style="margin-bottom:0">Signature${pk ? ' plus public key' : ''} bytes only, at ${nf(tps)} tx/s and ${nf(ms)} ms blocks.</p>`;
 }
 ['tps', 'btime', 'withPk'].forEach(id => $(id).addEventListener('input', tpsCalc)); tpsCalc();
 

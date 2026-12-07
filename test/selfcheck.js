@@ -56,6 +56,13 @@
     set('nonce', 33);
     check('v: the page starts on the signer\'s v and other values give other keys', pageBad === 0 && flips > 70, `${flips} flips, ${pageBad} wrong`);
   }
+  {
+    // throughput table: 1,000 tx/s × 0.2 s × 65 bytes = 13 KB per block, and the per-day column must not depend on block time
+    const cell = (r, c) => $('tpsOut').querySelectorAll('tbody tr')[r].cells[c].textContent;
+    set('tps', 3); set('btime', 200); const day = cell(0, 2);
+    const at200 = cell(0, 1); set('btime', 2000); const at2000 = cell(0, 1), day2 = cell(0, 2); set('btime', 200);
+    check('throughput: block time is read in milliseconds', at200 === '13.0 KB' && at2000 === '130.0 KB' && day === '5.6 GB' && day2 === day && /200 ms blocks/.test($('tpsOut').textContent), `${at200}, ${at2000}, ${day}`);
+  }
   click('stPlay'); check('stack', $('stOut').textContent.includes('Wallet') && $('stTable').rows.length === 10);
 
   click('qbR'); click('qbH'); check('qubit: H gives 50/50', /\+0\.71.*\+0\.71/.test($('qbOut').textContent), $('qbOut').textContent.slice(0, 60));
