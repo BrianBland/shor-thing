@@ -247,6 +247,16 @@
     check('ml-dsa variants: four choices break verification and two do not', starts && harmless && breaks.every(Boolean) && undefinedCombos.every(Boolean) && /Verifies/.test(mv()), `harmless ${harmless}, breaking ${breaks.join()}, undefined ${undefinedCombos.join()}`);
     answerWith($('mvQuiz'), [0, 1, 1, 0, 1, 1, 1]); check('ml-dsa variants quiz: the page\'s key is the right one', done('mlvariants') && /7 of 7 right first time/.test($('mvQuizOut').textContent), $('mvQuizOut').textContent.slice(0, 40));
 
+    // WOTS+C grinding. The digits are recomputed here from the counter the page reports, so a page that claimed a counter which misses the target would fail
+    const grindAt = async t => { set('wcT', t); click('wcGo'); for (let n = 0; n < 900 && !/works/.test($('wcOut').textContent); n++) await sleep(40); const ds = $('wcSvg').dataset, hb = window.CX.sha256(`${$('wcMsg').value}|${ds.counter}`); return { sum: [...Array(8).keys()].reduce((a, i) => a + ((hb[i >> 2] >> (6 - 2 * (i & 3))) & 3), 0), shown: +ds.sum, steps: +ds.steps }; };
+    const lowT = await grindAt(14); click('wcForge'); const lowSolved = done('grind'), lowForge = $('wcOut').textContent;
+    const hiT = await grindAt(18), hiNote = $('wcOut').textContent; click('wcForge'); const hiForge = $('wcOut').textContent;
+    check('grind: the counter found hits the target, a high target shrinks the verifier\'s work, a pushed chain is rejected', lowT.sum === 14 && lowT.shown === 14 && lowT.steps === 10 && !lowSolved && /Rejected/.test(lowForge) && hiT.sum === 18 && hiT.shown === 18 && hiT.steps === 6 && /6 steps/.test(hiNote) && /Rejected/.test(hiForge) && +$('wcSvg').dataset.sum === 19 && done('grind') && $('wcReal').textContent === '14,700', `targets 14 and 18 gave sums ${lowT.sum} and ${hiT.sum}, verifier steps ${lowT.steps} and ${hiT.steps}`);
+    // aggregation: 37 carried signatures are still smaller than a proof, 38 are not (37 × 7,772 = 287,564 against 289,690 + 37 × 96 = 293,242; 38 gives 295,336 against 293,338)
+    set('agN', 37); const a37 = $('agOut').textContent; set('agN', 38); const a38 = $('agOut').textContent; set('agN', 500);
+    $('agGuess').value = 100; click('agGo');
+    check('aggregate: one proof overtakes carried signatures at 38', /bigger option/.test(a37) && /smaller/.test(a38) && $('agN').value === '38' && /^38 signatures/.test($('agGameOut').textContent) && $('agGo').textContent === 'Reveal' && done('aggregate'), $('agGameOut').textContent.slice(0, 40));
+
   const games = document.querySelectorAll('.game').length, solved = document.querySelectorAll('.game.done').length;
   check('every challenge solvable', games === solved && $('score').textContent === `${games} / ${games}`, $('score').textContent);
   const empty = [...document.querySelectorAll('svg[id], [id$="Out"]')].filter(e => !e.innerHTML.trim()).map(e => e.id);

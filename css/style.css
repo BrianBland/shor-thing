@@ -160,3 +160,5 @@ ol.steps{padding-left:1.3em;max-width:72ch}ol.steps li{margin:.5em 0}
 .vrow{display:grid;grid-template-columns:minmax(0,11em) minmax(0,19.5em) minmax(0,1fr);gap:4px 16px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
 .vrow label{margin:0;font-size:15px;font-weight:600;color:var(--ink)}.vrow select{width:100%}.vrow>div{color:var(--mute)}
 @media (max-width:760px){.vrow{grid-template-columns:1fr}}
+.sz i.g{background:var(--green);opacity:1}.sz i.r{background:var(--risk);opacity:.85}
+@media (prefers-reduced-motion:no-preference){.sz i.g,.sz i.r{transition:width .3s ease}}

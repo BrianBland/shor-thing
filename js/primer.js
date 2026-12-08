@@ -745,6 +745,7 @@ $('gloss').innerHTML = [
   ['Hybrid', 'Using a classical and a post-quantum scheme together, so the result is safe if either one holds.'],
   ['KEM', 'Key encapsulation mechanism: one side uses the other\'s public key to produce a shared secret and a ciphertext that carries it.'],
   ['Lattice', 'A regular grid of points in many dimensions.'],
+  ['leanSPHINCS', 'A hash-based signature proposed for Ethereum accounts. It has SLH-DSA\'s structure with Keccak and a one-time signature that is cheap to check, and it is meant to be aggregated into a proof and kept off chain. It is a research candidate and its parameters are not final.'],
   ['Logical qubit', 'An error-corrected qubit built from many noisy physical ones.'],
   ['LWE', 'Learning with errors: solving linear equations that have had small random errors added.'],
   ['Nonce', 'A number used once. Repeating one in ECDSA reveals the private key.'],
@@ -758,6 +759,7 @@ $('gloss').innerHTML = [
   ['Stateful', 'A signer that must remember which one-time keys are spent (XMSS, LMS). SLH-DSA is stateless.'],
   ['Stateful signature', 'A signature scheme whose signer must remember something between signatures, usually which one-time keys are spent. XMSS, LMS and the small path of SHRINCS are stateful; SLH-DSA, ML-DSA and FN-DSA are not.'],
   ['Toffoli gate', 'A three-qubit gate. Counting them is the usual way to cost a quantum algorithm.'],
+  ['WOTS+C', 'A one-time hash-chain signature with no checksum chains. The message digits must add up to a fixed target, and the signer searches for a counter that makes them.'],
   ['xpub', 'Extended public key: a public key plus a chain code, enough to derive the public key of every descendant reached by normal (non-hardened) steps.'],
   ['Zero-knowledge proof', 'A proof that a statement is true which reveals nothing else, such as the secret that makes it true.'],
 ].map(([t, d]) => `<div><dt>${t}</dt><dd>${d}</dd></div>`).join('');
@@ -1072,6 +1074,82 @@ $('gloss').innerHTML = [
     { q: 'The signer used a "Dilithium3" library from 2022. The verifier is ML-DSA-65.', a: 1, why: 'The final standard changed details from the competition version, so the two don\'t interoperate.' },
     { q: 'The signer set the context string to "my-app-v1". The verifier uses the default, empty one.', a: 1, why: 'The context is part of the signed input.' },
   ], ['Verifies', 'Rejected'], (first, n) => { $('mvQuizOut').innerHTML = `<span class="chip s">Done</span> ${first} of ${n} right first time. "We both use ML-DSA" is the start of the conversation: also agree on the parameter set, the mode and its pre-hash, the context and the hash inside.`; solve('mlvariants'); });
+})();
+
+/* ---------- WOTS+C: fix the digit sum and let the signer search for a counter ---------- */
+(function grind() {
+  const V = 8, MAX = 3 * V, X = i => 68 + i * 52, Y = p => 172 - p * 42;
+  // eight base-4 digits from the first two bytes of SHA-256(message | counter)
+  const digits = (msg, c) => { const h = C.sha256(`${msg}|${c}`), o = []; for (let i = 0; i < V; i++) o.push((h[i >> 2] >> (6 - 2 * (i & 3))) & 3); return o; };
+  const sum = d => d.reduce((a, b) => a + b, 0);
+  // the chance that v independent digits, each 0 to 3, add up to each possible total
+  const pmf = v => { let p = [1]; for (let i = 0; i < v; i++) { const q = new Array(p.length + 3).fill(0); p.forEach((x, s) => { for (let d = 0; d < 4; d++) q[s + d] += x / 4; }); p = q; } return p; };
+  const P8 = pmf(V), P64 = pmf(64);
+  let S = { d: null, busy: false };
+  const T = () => +$('wcT').value;
+  function draw(d, forged = -1) {
+    let o = `<text x="6" y="${Y(3) + 5}" font-size="14" style="fill:var(--mute)">public</text><text x="6" y="${Y(0) + 5}" font-size="14" style="fill:var(--mute)">secret</text>`;
+    for (let i = 0; i < V; i++) {
+      o += `<line x1="${X(i)}" y1="${Y(0)}" x2="${X(i)}" y2="${Y(3)}" stroke="var(--line)" stroke-width="2"/>`;
+      if (d) o += `<line x1="${X(i)}" y1="${Y(d[i])}" x2="${X(i)}" y2="${Y(3)}" stroke="var(--warn)" stroke-width="4"/>`;
+      for (let p = 0; p < 4; p++) {
+        const hot = d && p === d[i], up = d && p > d[i];
+        o += `<circle cx="${X(i)}" cy="${Y(p)}" r="${hot ? 11 : 7}" fill="${hot ? (i === forged ? 'var(--risk)' : 'var(--green)') : up ? 'var(--warn)' : 'var(--bg)'}" stroke="var(--line)" stroke-width="1.5"/>`;
+      }
+      o += `<text x="${X(i)}" y="205" text-anchor="middle" font-size="16" font-weight="600" style="fill:${i === forged ? 'var(--risk)' : 'var(--ink)'}">${d ? d[i] : '·'}</text>`;
+    }
+    o += `<text x="${X(V - 1) + 26}" y="205" font-size="14" style="fill:var(--mute)">${d ? `sum ${sum(d)}` : ''}</text>`;
+    const sv = $('wcSvg'); sv.innerHTML = o; sv.dataset.sum = d ? sum(d) : ''; sv.dataset.steps = d ? MAX - sum(d) : '';
+  }
+  function reset() {
+    S = { d: null, busy: false }; draw(null); $('wcForge').disabled = true; $('wcTv').textContent = T();
+    $('wcOut').innerHTML = `Target <b>${T()}</b>: the verifier will hash ${MAX - T()} steps, and the signer should expect about ${nf(1 / P8[T()])} tries. Press Grind.`;
+  }
+  function finish(c) {
+    const d = digits($('wcMsg').value, c); S = { d, c, busy: false }; draw(d); $('wcForge').disabled = false; $('wcSvg').dataset.counter = c;
+    $('wcOut').innerHTML = `Counter <b>${nf(c)}</b> works, after ${nf(c + 1)} ${c ? 'tries' : 'try'}: the digits add up to <b>${T()}</b>. The signature reveals the green value on each chain. The verifier hashes each one up to the top, <b>${MAX - T()} steps</b> in all (amber), and checks the sum.<br><span class="small mute">Random digits add up to 12 on average, which would leave the verifier 12 steps.</span>`;
+  }
+  on('wcGo', 'click', () => {
+    if (S.busy) return; const msg = $('wcMsg').value, t = T(); let c = 0;
+    const hit = () => sum(digits(msg, c)) === t;
+    if (reduced) { while (!hit()) c++; finish(c); return; }
+    S.busy = true; $('wcForge').disabled = true;
+    (function step() {
+      if ($('wcMsg').value !== msg || T() !== t) return;   // the reader changed the inputs mid-search; reset() has already run
+      for (let k = 0, per = 5 + (c >> 5); k < per; k++) { if (hit()) { finish(c); return; } c++; }
+      const d = digits(msg, c - 1); draw(d); $('wcOut').textContent = `Tried counter ${nf(c - 1)}: the digits add up to ${sum(d)}, not ${t}.`;
+      requestAnimationFrame(step);
+    })();
+  });
+  on('wcForge', 'click', () => {
+    if (!S.d || S.busy) return; const open = S.d.map((x, i) => x < 3 ? i : -1).filter(i => i >= 0), i = open[rnd(open.length)], d = S.d.slice(); d[i]++;
+    draw(d, i);
+    $('wcOut').innerHTML = `The forger wants to sign a different message, one whose digit on chain ${i + 1} is ${d[i]} where the signed one had ${S.d[i]}. Hashing that chain one step up is easy. But those digits add up to <b>${sum(d)}</b>, and no valid message has digits that add up to anything but ${T()}. <span class="chip r">Rejected</span> A message that does add up to ${T()} with a higher digit here needs a lower digit somewhere else, which means undoing a hash.` + (T() >= 18 ? '' : '<br><span class="small mute">For the challenge, raise the target to 18 or more and grind again.</span>');
+    if (T() >= 18) solve('grind');
+  });
+  on('wcT', 'input', reset); on('wcMsg', 'input', reset); reset();
+  $('wcReal').textContent = nf(Math.round(1 / P64[128] / 100) * 100);
+})();
+
+/* ---------- leanSPHINCS: signatures in the block against one proof for all of them ---------- */
+(function aggregate() {
+  // 7,740-byte signature and 32-byte key (leanVM's current parameters), a 96-byte dependency (EIP-8288), and the 282.9 KiB proof leanVM reports for 500 signatures
+  const SIG = 7740, PK = 32, DEP = 96, PROOF = Math.round(282.9 * 1024), even = Math.ceil(PROOF / (SIG + PK - DEP));
+  const kb = b => b >= 1e6 ? `${f2(b / 1e6, 1)} MB` : `${nf(b / 1e3)} KB`;
+  function paint() {
+    const n = +$('agN').value, inl = n * (SIG + PK), agg = PROOF + n * DEP, mx = Math.max(inl, agg);
+    $('agNv').textContent = nf(n);
+    $('agInl').style.width = `${inl / mx * 100}%`; $('agAgg').style.width = `${agg / mx * 100}%`;
+    $('agInlV').textContent = kb(inl); $('agAggV').textContent = kb(agg);
+    $('agOut').innerHTML = inl <= agg ? `At ${nf(n)} signature${n > 1 ? 's' : ''} the proof is the bigger option. This figure holds it at the 283 KiB measured for 500 signatures.` : `One proof is <b>${f2(inl / agg, 1)}× smaller</b> than carrying ${nf(n)} signatures. Each signature keeps its 96-byte note.`;
+  }
+  on('agN', 'input', paint); paint();
+  on('agGo', 'click', () => {
+    const g = Math.round(+$('agGuess').value); if (!$('agGuess').value || g < 1) { $('agGameOut').textContent = 'Type a guess first.'; return; }
+    $('agN').value = even; paint();
+    $('agGameOut').innerHTML = `<b>${even}</b> signatures (you guessed ${nf(g)}): ${even} × 7,772 bytes is the first total above 289,690 + ${even} × 96. Below that, carrying them is cheaper, and the slider now sits on the crossover. Real proofs change size with the batch and the prover's settings. One client experiment measured crossovers from 17 to 35.`;
+    solve('aggregate');
+  });
 })();
 
 }
