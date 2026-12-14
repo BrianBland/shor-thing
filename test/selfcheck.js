@@ -11,6 +11,7 @@
   localStorage.removeItem('shor-thing:solved:v1');
   document.querySelectorAll('details').forEach(d => d.open = true);
 
+  check('unsolved steps hide takeaways', [...document.querySelectorAll('.game:not(.done) .takeaway')].every(t => t.hidden));
   click('coStar'); for (let i = 0; i < 400 && !done('collide'); i++) { await sleep(50); if (i % 20 === 19) click('coRnd'); }
   check('collide', done('collide'), $('coOut').textContent.slice(0, 90));
 
@@ -274,6 +275,14 @@
       await changed;
     }
     const visible = [...document.querySelectorAll('.game')].filter(g => g.getClientRects().length);
+    const game = visible[0];
+    check('inline lesson ' + link.hash, game?.querySelector('h1').textContent === link.textContent &&
+      game.querySelector('.hint summary') && game.querySelector('.task') && !game.querySelector('.takeaway').hidden);
+    const chapter = $('depth').querySelector('.band:not([hidden])');
+    check('chapter ' + link.hash, !$('depth').open && chapter?.querySelector(`a[href="${link.hash}"]`));
+    $('depth').open = true;
+    check('chapter stays on step ' + link.hash, chapter?.getClientRects().length && game?.getClientRects().length);
+    $('depth').open = false;
     check(link.hash, visible.length === 1 && visible[0].id === link.hash.slice(1) && $('jump').value === link.hash);
   }
   const empty = [...document.querySelectorAll('svg[id], [id$="Out"]')].filter(e => !e.innerHTML.trim()).map(e => e.id);
