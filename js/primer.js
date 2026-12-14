@@ -24,7 +24,7 @@ let solved = new Set();
 try { solved = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) { /* private mode: progress just isn't saved */ }
 function paintScore() {
   const n = games.filter(g => solved.has(g.dataset.game)).length;
-  $('score').textContent = `${n} / ${games.length}`; $('navScore').textContent = `${n} / ${games.length} challenges`;
+  $('score').textContent = `${n} / ${games.length}`;
   $('scoreBar').style.width = `${n / games.length * 100}%`;
   games.forEach(g => {
     const d = solved.has(g.dataset.game); g.classList.toggle('done', d);
@@ -36,6 +36,7 @@ function solve(id) {
   if (solved.has(id)) return; solved.add(id);
   try { localStorage.setItem(KEY, JSON.stringify([...solved])); } catch (e) { /* see above */ }
   paintScore();
+  document.dispatchEvent(new Event('progresschange'));
 }
 paintScore();
 
@@ -76,11 +77,11 @@ function quiz(host, items, options, done) {
   function reset() { clearInterval(timer); cells = new Array(256).fill(null); star = rnd(256); throws = 0; firstCol = null; starAt = 0; draw(); }
   function draw(last) {
     $('coBoard').innerHTML = cells.map((w, i) => `<div class="${w ? 'hit' : ''}${i === star ? ' star' : ''}${firstCol && firstCol.i === i ? ' col' : ''}" title="hash ${i}${w ? ': ' + esc(w) : ''}">${i === star ? '★' : ''}</div>`).join('');
-    let t = throws ? `Throws: <b>${throws}</b>.` : 'Nothing thrown yet.';
+    let t = throws ? `Attempts: <b>${throws}</b>.` : 'No words yet.';
     if (last !== undefined) t += ` "${esc(last)}" hashes to ${hv(last)}.`;
-    if (firstCol) t += `<br><span class="chip r">Collision</span> "${esc(firstCol.a)}" and "${esc(firstCol.b)}" both hash to ${firstCol.i}, after <b>${firstCol.n}</b> throws. With 256 squares the typical number is about 20, which is roughly √256 × 1.25.`;
-    if (starAt) t += `<br><span class="chip w">★ hit</span> after <b>${starAt}</b> throws. The typical number is 256: one square in 256, no shortcut.`;
-    else if (firstCol) t += `<br>Now hit ★. It takes a lot longer.`;
+    if (firstCol) t += `<br><span class="chip r">Collision</span> "${esc(firstCol.a)}" and "${esc(firstCol.b)}" both hash to ${firstCol.i}, after <b>${firstCol.n}</b> attempts. With 256 squares the typical number is about 20, which is roughly √256 × 1.25.`;
+    if (starAt) t += `<br><span class="chip w">★ hit</span> after <b>${starAt}</b> attempts. The typical number is 256: one square in 256, no shortcut.`;
+    else if (firstCol) t += `<br>Now hit ★.`;
     if (firstCol && starAt) t += `<br><span class="small mute">Scale it up: a 256-bit hash has 2²⁵⁶ squares, so a preimage takes about 2²⁵⁶ tries and a collision about 2¹²⁸.</span>`;
     $('coOut').innerHTML = t;
     if (firstCol && starAt) solve('collide');
@@ -719,7 +720,7 @@ quiz($('nmQuiz'), [
     $('pkStrip').innerHTML = `<div class="small mute">1,000 ECDSA transactions: 1,000 × 65 bytes</div><div class="pack ref"></div><div class="small mute">${s.n} in the same space: ${nf(per)} bytes each</div><div class="pack">${Array.from({ length: fit }, (_, i) => `<i style="width:${per / SPACE * 100}%;${animate ? `animation-delay:${i * 35}ms` : 'animation:none'}"></i>`).join('')}</div>`;
     $('pkOut').innerHTML = `<b>${fit}</b> fit${guessed ? ` (you guessed ${nf(g)})` : ''}. Each carries a ${nf(s.sig)}-byte signature and a ${nf(s.pk)}-byte public key: ${nf(per)} bytes, <b>${Math.round(per / 65)} times</b> an ECDSA signature.` + (s.pk < 100 ? ' The public key is tiny here; the signature is the whole cost.' : ` Store the public key once and the signature alone would be ${Math.round(s.sig / 65)} times.`);
   }
-  on('pkGo', 'click', () => { if (!$('pkGuess').value) { $('pkOut').textContent = 'Type a guess first. It is more fun.'; return; } guessed = true; draw(true); solve('pack'); });
+  on('pkGo', 'click', () => { if (!$('pkGuess').value) { $('pkOut').textContent = 'Enter an estimate first.'; return; } guessed = true; draw(true); solve('pack'); });
   on('pkScheme', 'input', () => { if (guessed) draw(true); });
   $('pkStrip').innerHTML = '<div class="small mute">1,000 ECDSA transactions: 1,000 × 65 bytes</div><div class="pack ref"></div>';
 })();

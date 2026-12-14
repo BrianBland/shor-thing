@@ -2,9 +2,9 @@
 
 A hands-on primer for Q-day: the cryptography a chain like Base runs on today, what a quantum computer does to it, and the NIST post-quantum schemes that replace it.
 
-**Read it:** https://brianbland.github.io/shor-thing/
+**Original site:** https://brianbland.github.io/shor-thing/
 
-Every topic is written at three depths (Plain, How it works, Expert) and has a toy to play with. There are 24 short challenges; progress is kept in your browser.
+Open `index.html` to start. Use **Next step** or select one of the 24 challenges. Select **Read lesson** for background information. The browser saves your current step and solved challenges when local storage is available.
 
 1. **Today's cryptography**: hashes, signatures, elliptic curves and ECDSA, seed phrases and key trees, and where each sits in a rollup.
 2. **Quantum computing**: qubits and interference, Shor, Grover, and what quantum computers can't do (including "what if P = BQP?").
