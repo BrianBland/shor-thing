@@ -11,6 +11,7 @@
   localStorage.removeItem('shor-thing:solved:v1');
   document.querySelectorAll('details').forEach(d => d.open = true);
 
+  check('unsolved steps hide takeaways', [...document.querySelectorAll('.game:not(.done) .takeaway')].every(t => t.hidden));
   click('coStar'); for (let i = 0; i < 400 && !done('collide'); i++) { await sleep(50); if (i % 20 === 19) click('coRnd'); }
   check('collide', done('collide'), $('coOut').textContent.slice(0, 90));
 
@@ -187,6 +188,12 @@
     const sums = [...$('kbBars').querySelectorAll('.kbb')].map(b => b.getAttribute('aria-label').match(/, ([\d,]+) bytes: (.*)$/)).map(m => [+m[1].replace(/,/g, ''), m[2].split(' · ').reduce((a, t) => a + +t.match(/([\d,]+)$/)[1].replace(/,/g, ''), 0)]);
     check('real key bytes: every bar\'s fields sum to its total', sums.every(([a, b]) => a === b) && sums.map(x => x[0]).join() === '32,33,65,32,2560,1312,2420,1281,897,666', sums.map(x => x[0]).join());
 
+    // Open the lesson before measuring its diagram.
+    if (location.hash !== '#lattice') {
+      const loaded = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+      location.hash = '#lattice';
+      await loaded;
+    }
     // 3D: the attack turns the long public basis into one as short as the private basis
     const lens = () => [...$('l3Out').textContent.matchAll(/lengths ([\d.]+), ([\d.]+), ([\d.]+)/g)].map(m => m.slice(1).map(Number).sort((a, b) => a - b).join());
     const before = lens(); click('l3Red'); for (let i = 0; i < 80 && !/as short as the private basis/.test($('l3Out').textContent); i++) await wait(100);
@@ -259,6 +266,25 @@
 
   const games = document.querySelectorAll('.game').length, solved = document.querySelectorAll('.game.done').length;
   check('every challenge solvable', games === solved && $('score').textContent === `${games} / ${games}`, $('score').textContent);
+  const links = [...document.querySelectorAll('#map a')];
+  check('all steps marked solved', links.length === 24 && links.every(a => a.classList.contains('complete')));
+  for (const link of links) {
+    if (location.hash !== link.hash) {
+      const changed = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+      link.click();
+      await changed;
+    }
+    const visible = [...document.querySelectorAll('.game')].filter(g => g.getClientRects().length);
+    const game = visible[0];
+    check('inline lesson ' + link.hash, game?.querySelector('h1').textContent === link.textContent &&
+      game.querySelector('.hint summary') && game.querySelector('.task') && !game.querySelector('.takeaway').hidden);
+    const chapter = $('depth').querySelector('.band:not([hidden])');
+    check('chapter ' + link.hash, !$('depth').open && chapter?.querySelector(`a[href="${link.hash}"]`));
+    $('depth').open = true;
+    check('chapter stays on step ' + link.hash, chapter?.getClientRects().length && game?.getClientRects().length);
+    $('depth').open = false;
+    check(link.hash, visible.length === 1 && visible[0].id === link.hash.slice(1) && $('jump').value === link.hash);
+  }
   const empty = [...document.querySelectorAll('svg[id], [id$="Out"]')].filter(e => !e.innerHTML.trim()).map(e => e.id);
   check('nothing left blank', empty.length === 0, empty.join(','));
   const ids = [...document.querySelectorAll('[id]')].map(e => e.id), dupIds = ids.filter((x, i) => ids.indexOf(x) !== i);
