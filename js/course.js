@@ -1,8 +1,10 @@
-// Keep one live copy of each experiment. Return it to its lesson on departure.
+// Keep each experiment mounted in its step. Shared chapters move into the open step.
 (() => {
   const byId = id => document.getElementById(id);
   const pages = [...document.querySelectorAll('#library, .part, .band')];
   const steps = [];
+  const depth = byId('depth');
+  const stage = byId('stage');
   const placeholder = new Option('Choose a step', '');
   placeholder.disabled = true;
   byId('jump').append(placeholder);
@@ -16,17 +18,15 @@
       group = document.createElement('optgroup');
       group.label = part;
       byId('jump').append(group);
-      byId('library').append(page);
+      page.hidden = true;
     }
     let labs = [];
     for (const node of page.querySelectorAll('[data-exercise], .game')) {
       if (node.hasAttribute('data-exercise')) {
-        const marker = document.createComment('experiment');
-        node.before(marker);
-        labs.push({ node, marker });
+        labs.push(node);
         continue;
       }
-      const title = node.querySelector('.gh b').textContent;
+      const title = node.querySelector('h1').textContent;
       node.id = 'step-' + node.dataset.game;
       const hash = '#' + node.id;
       const number = String(steps.length + 1).padStart(2, '0');
@@ -42,7 +42,13 @@
       start.textContent = `Step ${number} · ${title} →`;
       node.before(start);
       node.hidden = true;
-      steps.push({ game: node, title, hash, number, link, option, start, labs, page, part });
+      node.querySelector('.gh').dataset.part = part;
+      const takeaway = node.querySelector('.takeaway');
+      const prompt = node.querySelector('.task ~ p');
+      prompt.after(...labs);
+      node.append(takeaway);
+      stage.append(node);
+      steps.push({ game: node, title, hash, number, link, option, takeaway, page, group });
       labs = [];
     }
   }
@@ -55,6 +61,7 @@
   }
   function progress() {
     for (const step of steps) {
+      step.takeaway.hidden = !done(step);
       const tick = done(step) ? '✓' : step.number;
       step.link.dataset.number = tick;
       step.link.classList.toggle('complete', done(step));
@@ -64,57 +71,67 @@
     byId('status').textContent = !remaining ? 'All steps solved!' : done(current) ? '✓ Solved' : '';
     const next = steps[steps.indexOf(current) + 1];
     byId('next').href = next?.hash || (remaining !== current && remaining?.hash) || '#library';
-    byId('next').textContent = next ? 'Next step →' : remaining && remaining !== current ? 'Unsolved step →' : 'Lessons →';
+    byId('next').textContent = next ? 'Next step →' : remaining && remaining !== current ? 'Unsolved step →' : 'Resources →';
   }
 
   function show() {
     const target = byId(location.hash.slice(1));
-    const step = steps.find(s => s.hash === location.hash);
-    const reading = !step && target?.closest('.band, #library');
-    const previous = current;
-    previous.game.hidden = true;
-    previous.start.after(previous.game);
-    for (const { node, marker } of previous.labs) marker.after(node);
-    previous.link.removeAttribute('aria-current');
-    for (const page of pages) page.hidden = !page.matches('.part') && page !== reading;
-    byId('pager').hidden = byId('stage').hidden = !!reading;
+    const page = target?.closest('.band');
+    const related = steps.filter(s => s.page === page);
+    const step = steps.find(s => s.hash === location.hash || s.game.contains(target));
+    const resource = target === byId('library') || (page && !related.length);
     const read = byId('read');
-    if (reading) {
-      byId('position').textContent = 'Lessons';
+    current.game.hidden = true;
+    current.link.removeAttribute('aria-current');
+    depth.open = false;
+    for (const item of pages) item.hidden = true;
+    byId('pager').hidden = stage.hidden = depth.hidden = !!resource;
+    if (resource) {
+      const section = page || target;
+      section.hidden = false;
+      byId('position').textContent = 'Resources';
       read.href = current.hash;
       read.textContent = `Return to step ${current.number} →`;
       byId('jump').value = '';
-      document.title = reading.querySelector('h1,h2').textContent + ' · Shor Thing';
-      if (target !== reading) {
-        target.closest('details')?.setAttribute('open', '');
-        target.scrollIntoView();
-      } else window.scrollTo(0, 0);
+      document.title = section.querySelector('h1,h2').textContent + ' · Shor Thing';
+      if (target === section) window.scrollTo(0, 0);
+      else reveal(target);
       return;
     }
-    current = step || current;
-    const { game, number, part, page, title, link, hash, labs } = current;
+    // Original chapter and subsection URLs still open the relevant material inline.
+    const sectionStep = page && [...page.querySelectorAll('.start')].find(a =>
+      target.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const part = target?.closest('.part');
+    current = step || (part && steps.find(s => s.group.label === part.querySelector('h2').textContent)) ||
+      (page === current.page ? current : related.find(s => s.hash === sectionStep?.hash) || related[0]) || current;
+    const { game, number, title, link, hash } = current;
     try { localStorage.setItem('shor-thing:step', hash); } catch { /* Storage is optional. */ }
     const index = steps.indexOf(current);
     byId('position').textContent = `Step ${number} / ${steps.length}`;
-    read.href = '#' + page.id;
-    read.textContent = 'Read lesson ↗';
+    read.href = '#more';
+    read.textContent = 'Glossary';
     byId('jump').value = hash;
     byId('prev').hidden = !index;
     byId('prev').href = steps[index - 1]?.hash || '#library';
     link.setAttribute('aria-current', 'step');
     link.scrollIntoView({ block: 'nearest' });
-    byId('stage').append(game);
     game.hidden = false;
-    const heading = game.querySelector('.gh b');
-    heading.setAttribute('role', 'heading');
-    heading.setAttribute('aria-level', '1');
-    heading.tabIndex = -1;
-    game.querySelector('.gh').dataset.part = part;
-    game.querySelector('p').after(...labs.map(lab => lab.node));
+    current.page.hidden = false;
+    depth.append(current.page);
+    byId('chapter').textContent = current.page.querySelector('h2').textContent.split(':')[0];
     document.title = `${title} · Shor Thing`;
     progress();
-    window.scrollTo(0, 0);
-    heading.focus({ preventScroll: true });
+    if (page || target?.matches('.hint')) reveal(target);
+    else {
+      window.scrollTo(0, 0);
+      game.querySelector('h1').focus({ preventScroll: true });
+    }
+  }
+  function reveal(target) {
+    for (let parent = target; parent; parent = parent.parentElement) {
+      if (parent.matches('details')) parent.open = true;
+    }
+    target.scrollIntoView();
   }
   byId('jump').onchange = e => { location.hash = e.target.value; };
   document.addEventListener('progresschange', progress);

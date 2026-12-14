@@ -9,12 +9,6 @@ const h8 = s => C.sha256hex(s).slice(0, 8);
 const svgPt = (svg, e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
 const arrowDefs = (id, col) => `<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" style="fill:${col}"/></marker></defs>`;
 
-/* ---------- expand all ---------- */
-$('expandAll').addEventListener('click', e => {
-  const ds = [...document.querySelectorAll('details.deep')]; const open = ds.some(d => !d.open);
-  ds.forEach(d => d.open = open); e.target.textContent = open ? 'Fold all Expert parts' : 'Open all Expert parts';
-});
-
 /* ---------- real-number curve ---------- */
 (function real() {
   const svg = $('realSvg'), X = x => (x + 2.5) / 8.5 * 400, Y = y => 200 - y / 16 * 185, x0 = -Math.cbrt(7);

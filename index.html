@@ -12,20 +12,20 @@
 <aside id="rail">
   <div class="brand"><svg width="34" height="34" viewBox="-18 -18 36 36" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><ellipse rx="17" ry="7" transform="rotate(-42)"/><ellipse rx="17" ry="7" transform="rotate(42)"/><circle r="2" fill="currentColor"/></svg>Shor Thing</div>
   <div class="progress" aria-live="polite"><span id="score"></span> solved<div class="meter"><i id="scoreBar"></i></div></div>
-  <nav id="map" aria-label="Challenges"></nav>
-  <select id="jump" aria-label="Choose a challenge"></select>
-  <a href="#library" class="book">Lesson library ↗</a>
+  <nav id="map" aria-label="Topics"></nav>
+  <select id="jump" aria-label="Choose a topic"></select>
+  <a href="#library" class="book">Resources</a>
 </aside>
 <main>
-  <div class="bar"><span id="position"></span><a id="read"></a></div>
+  <div class="bar"><span id="position"></span><a id="read" href="#more">Glossary</a></div>
   <div id="stage"></div>
+  <details id="depth"><summary>Go deeper · <span id="chapter"></span></summary></details>
   <nav id="pager" aria-label="Step navigation"><a id="prev">← Back</a><span id="status" aria-live="polite"></span><a id="next"></a></nav>
   <div id="library">
-    <h1>Lesson library</h1>
+    <h1>Resources</h1>
     <p>Q-day is the day a quantum computer can calculate a private key from its public key. Learn how quantum computers change the security of digital signatures.</p>
     <p class="small mute">This is an unofficial guide. It is not security advice or the <a href="https://www.base.org/blog/post-quantum-roadmap">Base roadmap</a>. Use only the example keys.</p>
-    <button id="expandAll" class="ghost">Open all Expert parts</button>
-    <p class="toc"><a href="#more">Glossary</a><a href="#refs">References</a></p>
+    <p class="toc"><a href="#more">Glossary</a><a href="#refs">References</a><a href="#sigs">Signature basics</a><a href="#stack">Rollups</a><a href="#when">Q-day estimates</a><a href="#recover">Recovery</a><a href="#research">Research</a></p>
   </div>
 
 <div class="part" id="p1"><div class="wrap"><span class="pn">Part 1</span><h2>Today's cryptography</h2>
@@ -40,6 +40,14 @@
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
     <p>Change one letter. Each square shows one bit of the hash. About half of the bits change. This is the avalanche effect.</p>
+    <a class="demo-link" href="#demo-collide">Explore the example ↑</a>
+    <p>Chains lean on hashes everywhere: an address is the hash of a public key, a transaction ID is the hash of the transaction, and the state root in every block is a hash of hashes of every account. Ethereum and Base mostly use Keccak-256; Bitcoin and many standards use SHA-256.</p>
+    <div class="game" data-game="collide">
+      <div class="gh"><h1 tabindex="-1">Hash functions</h1></div>
+      <p>A hash function turns data into a value of fixed length. The same input always gives the same value.</p>
+      <p>This board uses only the first byte of a SHA-256 hash. Each of the 256 possible values has a square.</p>
+      <details class="hint" id="demo-collide"><summary>Why can two words share a square?</summary><p>There are more words than squares. With 257 different words, at least two must share a square. This match is called a collision.</p>
+        <p>Compare the board with a full SHA-256 hash. Change one letter. Each square below shows one bit, not one byte.</p>
     <div class="lab even">
       <div class="ctl">
         <label for="avIn">Input</label><input type="text" id="avIn" value="send 1 ETH to alice" style="width:100%">
@@ -48,10 +56,10 @@
       </div>
       <div class="fig" style="padding:14px"><div class="bits" id="avBits" role="img" aria-label="The 256 bits of the SHA-256 hash, as a 16 by 16 grid"></div><p class="small mute" style="margin-bottom:0">Filled = 1, empty = 0. Outlined squares flipped on your last keystroke.</p></div>
     </div>
-    <p>Chains lean on hashes everywhere: an address is the hash of a public key, a transaction ID is the hash of the transaction, and the state root in every block is a hash of hashes of every account. Ethereum and Base mostly use Keccak-256; Bitcoin and many standards use SHA-256.</p>
-    <div class="game" data-game="collide">
-      <div class="gh"><b>Find a hash collision</b></div>
-      <p>Each square shows the first byte of a SHA-256 hash. Find two different words that share a square. Also hit the star. You can do these tasks in either order.</p>
+      </details>
+      <h2 class="task"><span>Try it</span>Find a hash collision</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>Each new word can match any earlier word. That makes a collision much easier to find than a match for one specific square. A match here does not mean the full hashes match.</p></div>
+      <p>Find two different words that share a square. Also hit the star. You can do these tasks in either order.</p>
       <div class="lab even">
         <div class="ctl">
           <label for="coIn">Enter a word and press Enter</label><input type="text" id="coIn" style="width:100%" autocomplete="off">
@@ -139,7 +147,12 @@
     </div>
   </div>
     <div class="game" data-game="ecland">
-      <div class="gh"><b>Match the public key</b></div>
+      <div class="gh"><h1 tabindex="-1">Elliptic curves</h1></div>
+      <p>A private key is a number, k. A public key is a point on a curve. To get that point, add the starting point G to itself k times.</p>
+      <p>The chart shows a small curve with 78 possible private keys. Each change to k moves the red point.</p>
+      <details class="hint"><summary>Why does the point jump?</summary><p>The coordinates wrap around at 97. A small change to k can move the point across the chart.</p></details>
+      <h2 class="task"><span>Try it</span>Match the public key</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>A nearby point does not tell you if k is close. Real curves have far too many keys to test them all.</p></div>
       <p>Move the private key slider. Stop when the red point is inside the ring.</p>
       <div class="row"><button type="button" id="elNew">New target</button><span class="out" id="elOut" aria-live="polite" style="margin:0"></span></div>
     </div>
@@ -165,7 +178,12 @@
     <div class="ctl"><div id="ecdsaOut" class="out" aria-live="polite" style="margin-top:0"></div></div>
   </div>
     <div class="game" data-game="nonce">
-      <div class="gh"><b>Find the repeated nonce</b></div>
+      <div class="gh"><h1 tabindex="-1">Digital signatures</h1></div>
+      <p>A signature lets someone check a message with a public key. The signer keeps the private key secret.</p>
+      <p>ECDSA also uses a number called a nonce. The signer must not reuse a nonce for different messages.</p>
+      <details class="hint"><summary>What are r and s?</summary><p>Each signature contains two numbers. The nonce determines r. The message, nonce and private key determine s.</p></details>
+      <h2 class="task"><span>Try it</span>Find the repeated nonce</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>In this example, the repeated nonce links two signatures. The two messages give different equations with the same secret values. Real signers must prevent this reuse.</p></div>
       <p>A nonce is a number for one signature. This wallet used one nonce twice. Select the two signatures with the same r value.</p>
       <div id="nrList" class="picks" role="group" aria-label="Signatures"></div>
       <div class="out" id="nrOut" aria-live="polite"></div>
@@ -234,7 +252,12 @@
     <div data-exercise class="legend2"><span><i style="background:var(--safe)"></i>Hash step: Shor doesn't apply, and no practical way to run it backward is known</span><span><i style="background:var(--warn)"></i>"Normal" child step: reversible if the parent's extended public key and one child private key both leak</span><span><i style="background:var(--risk)"></i>Private to public (k·G): Shor reverses it</span></div>
     <div data-exercise class="fig wide"><svg id="hdSvg" viewBox="0 0 900 430" role="img" aria-label="Tree of keys: seed phrase, seed, master key, account key, chain key and five address keys, with arrows coloured by whether an attacker can reverse them"></svg></div>
     <div class="game" data-game="hd">
-      <div class="gh"><b>Explore a wallet key tree</b></div>
+      <div class="gh"><h1 tabindex="-1">Wallet key trees</h1></div>
+      <p>A wallet can derive many keys from one seed phrase. The diagram shows a parent account and five child addresses.</p>
+      <p>An extended public key contains more information than an address. It lets a wallet derive public keys for some children.</p>
+      <details class="hint"><summary>What do the branches mean?</summary><p>A hardened branch needs private information to derive a child key. An ordinary branch can use the parent’s extended public key.</p></details>
+      <h2 class="task"><span>Try it</span>Explore a wallet key tree</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The five addresses share a parent. In this model, exposure of that parent’s private key affects all five children. A hardened branch limits the effect on earlier levels.</p></div>
       <p>This model lets you use Shor’s algorithm once. Select the public information. Then select a visible <b>pub</b> field. Check if the model can derive all five private keys.</p>
       <div class="row">
         <label class="row" style="margin:0"><input type="checkbox" id="hdXpub"> The account's extended public key (xpub) was shared with a portfolio tracker</label>
@@ -297,7 +320,12 @@
       </div>
     </div>
     <div class="game" data-game="qubit">
-      <div class="gh"><b>Build a NOT gate</b></div>
+      <div class="gh"><h1 tabindex="-1">Qubits and interference</h1></div>
+      <p>A qubit can give 0 or 1 when you measure it. In this model, the arrow shows two values called amplitudes.</p>
+      <p>The horizontal component belongs to 0. The vertical component belongs to 1. Square each component to get its probability.</p>
+      <details class="hint"><summary>What do H and Z change?</summary><p>H reflects the arrow across the dashed line. Z reverses the vertical component. Z alone does not change either probability.</p></details>
+      <h2 class="task"><span>Try it</span>Build a NOT gate</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The sign of an amplitude matters. After Z changes the sign, H makes the amplitudes for 0 cancel. This is interference.</p></div>
       <p>Reset the qubit to 0. Use the H and Z gates to make the probability of 1 equal to 100%. Do not measure the qubit.</p>
       <div class="out" id="qbGame" aria-live="polite"></div>
     </div>
@@ -338,7 +366,12 @@
     </div>
   </div>
     <div class="game" data-game="period">
-      <div class="gh"><b>Find the period</b></div>
+      <div class="gh"><h1 tabindex="-1">Shor’s algorithm</h1></div>
+      <p>A period is the length of a repeating pattern. The first chart shows powers of a number, with only the remainder after division by N.</p>
+      <p>Shor’s algorithm uses a quantum computer to get information about the period. An ordinary computer uses that information to look for factors.</p>
+      <details class="hint"><summary>What does the second chart show?</summary><p>It shows the possible results of a quantum measurement. Peaks give clues about the period. One measurement is not always enough.</p></details>
+      <h2 class="task"><span>Try it</span>Find the period</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The repeat length connects the two parts of the algorithm. With a suitable even period, ordinary arithmetic can give factors of N. Some choices require another attempt.</p></div>
       <p>Look at the first chart. Count the bars in one full cycle. Enter this number as the period r.</p>
       <div class="row"><label for="spR" style="margin:0">r =</label><input type="number" id="spR" min="1" style="width:100px"><button type="button" id="spGo">Check, then factor</button></div>
       <div class="out" id="spOut" aria-live="polite"></div>
@@ -377,7 +410,12 @@
     </div>
   </div>
     <div class="game" data-game="grover">
-      <div class="gh"><b>Test Grover’s algorithm</b></div>
+      <div class="gh"><h1 tabindex="-1">Grover’s algorithm</h1></div>
+      <p>Imagine a list with one marked item. At first, each item has the same chance of selection.</p>
+      <p>Each round changes the amplitudes. The height of each bar shows an amplitude, not a probability.</p>
+      <details class="hint"><summary>What happens in one round?</summary><p>The oracle reverses the sign for the marked item. The next operation reflects all amplitudes about their average.</p></details>
+      <h2 class="task"><span>Try it</span>Test Grover’s algorithm</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>More rounds do not always help. The probability reaches a peak and then falls. The size of the list helps determine when to stop.</p></div>
       <p>Run rounds until the probability for the marked item exceeds 95%. Continue until it falls below 50%.</p>
       <div class="out" id="grGame" aria-live="polite"></div>
     </div>
@@ -410,6 +448,13 @@
       <li><b>NP</b>: problems where a proposed answer can be <i>checked</i> quickly, even if finding one is slow. Every "find the secret key" problem is in NP, because you can check a guessed key against the public key.</li>
     </ul>
     <p>The picture shows how most researchers believe these fit together. Click a dot to see why a problem sits where it does, then use the buttons to redraw the picture under different assumptions. Each dot stands for a family of problems at large sizes, and most placements outside P are beliefs. The Expert part says what is proven.</p>
+    <a class="demo-link" href="#demo-classes">Explore the example ↑</a>
+    <div class="game" data-game="classes">
+      <div class="gh"><h1 tabindex="-1">Limits of quantum computing</h1></div>
+      <p>A quantum computer can speed up some calculations. The benefit depends on the problem and the algorithm.</p>
+      <p>Use a large, reliable quantum computer for this comparison. Today’s machines cannot run all these examples at full size.</p>
+      <details class="hint" id="demo-classes"><summary>What does “easy” mean here?</summary><p>An efficient algorithm stays practical as the input grows in the examples here. Checking an answer can be much easier than finding it.</p>
+        <p>Select a point to explore the diagram. P means efficient on a classical computer. BQP means efficient on a quantum computer. In NP, a classical computer can check a proposed solution efficiently.</p>
     <div class="lab">
       <div class="fig wide"><svg id="ccSvg" viewBox="0 0 640 420" role="img" aria-label="Diagram of the complexity classes P, BQP and NP with example problems placed in them"></svg></div>
       <div class="ctl">
@@ -417,8 +462,9 @@
         <div class="out" id="ccOut" aria-live="polite"></div>
       </div>
     </div>
-    <div class="game" data-game="classes">
-      <div class="gh"><b>Classify seven problems</b></div>
+      </details>
+      <h2 class="task"><span>Try it</span>Classify seven problems</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>Shor’s algorithm gives a large speedup for specific problems. Grover’s speedup still leaves many searches impractical. No known quantum algorithm makes every difficult problem easy.</p></div>
       <p>For each problem, select which types of computers can solve it efficiently. Use current estimates.</p>
       <div id="ccGame"></div>
       <div class="out" id="ccGameOut" aria-live="polite"></div>
@@ -445,7 +491,12 @@
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
     <div class="game" data-game="exposed">
-      <div class="gh"><b>Check public key visibility</b></div>
+      <div class="gh"><h1 tabindex="-1">Public key visibility</h1></div>
+      <p>Q-day is the hypothetical day when a quantum computer can derive a private key from a public key in practical time.</p>
+      <p>An Ethereum address contains part of a hash of the public key. The address and the public key are different values.</p>
+      <details class="hint"><summary>What can a signed transaction reveal?</summary><p>For an ordinary Ethereum account, anyone can use a signed transaction to recover the public key. Check what each account has published.</p></details>
+      <h2 class="task"><span>Try it</span>Check public key visibility</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The public record matters. A hash can hide a key until a signature or another record reveals it. This does not make the signature scheme quantum-resistant.</p></div>
       <p>Read each account description. Decide if the public key is visible.</p>
       <div id="exQuiz"></div>
       <div class="out" id="exOut" aria-live="polite"></div>
@@ -522,8 +573,13 @@
     <p>The letters decode simply. <b>ML</b> is "module lattice", <b>SLH</b> is "stateless hash", <b>FN</b> is "FFT over NTRU lattices". <b>DSA</b> is "digital signature algorithm" and <b>KEM</b> is "key encapsulation mechanism", the modern form of key exchange. The number after the name is a size: ML-DSA-44, -65 and -87 are small, medium and large.</p>
     <p>There are four schemes because they trade off differently. ML-DSA is simple to implement safely and has middling sizes. FN-DSA has the smallest signatures and the trickiest signing code. SLH-DSA has the biggest signatures and the fewest assumptions: it stays secure as long as its hash function does.</p>
     <div class="game" data-game="names">
-      <div class="gh"><b>Match the NIST names</b></div>
-      <p>Match each original algorithm name to its new standard name.</p>
+      <div class="gh"><h1 tabindex="-1">Post-quantum standards</h1></div>
+      <p>NIST gives standard names to new cryptographic algorithms. Older papers often use the original competition names.</p>
+      <p>A key encapsulation mechanism (KEM) helps two parties share a secret. A digital signature algorithm (DSA) lets a verifier check a message.</p>
+      <details class="hint"><summary>Which names go together?</summary><p>Kyber became ML-KEM. Dilithium became ML-DSA, the general-purpose signature. SPHINCS+ became SLH-DSA, which uses hashes. Falcon is the basis for FN-DSA, which has compact signatures.</p></details>
+      <h2 class="task"><span>Try it</span>Match the NIST names</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The suffix tells you the job. A KEM cannot sign a transaction. Even when two names refer to the same family, the exact versions must match.</p></div>
+      <p>Match each name or description to the correct algorithm.</p>
       <div id="nmQuiz"></div>
       <div class="out" id="nmOut" aria-live="polite"></div>
     </div>
@@ -562,7 +618,12 @@
     </div>
   </div>
     <div class="game" data-game="walk">
-      <div class="gh"><b>Reach the nearest point</b></div>
+      <div class="gh"><h1 tabindex="-1">Lattice bases</h1></div>
+      <p>A lattice is a set of points. Two arrows called a basis give the allowed moves on this grid.</p>
+      <p>You can add or subtract either arrow. Different pairs of arrows can reach the same set of points.</p>
+      <details class="hint"><summary>Why change the arrows?</summary><p>Short arrows let you make small changes. Long arrows can point in almost the same direction. You may need several moves to make a small change.</p></details>
+      <h2 class="task"><span>Try it</span>Reach the nearest point</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The target did not move. Only the directions changed. A useful basis can make it much easier to reach a nearby point.</p></div>
       <p>Move to the lattice point nearest the ✕. Use the short basis first. Then use the long basis to reach the same point.</p>
       <div class="lab">
         <div class="fig"><svg id="lwSvg" viewBox="-32 -32 64 64" role="img" aria-label="Lattice with a target, a marker, and the two step vectors of the current basis"></svg></div>
@@ -593,7 +654,12 @@
     <h3>The same hardness as equations: learning with errors</h3>
     <p>There is a second way to see the same problem, and it is the one ML-DSA and ML-KEM use. Take a handful of linear equations in some secret numbers. School algebra solves them instantly. Now add a small error to every right-hand side, a different one each time. The algebra doesn't just get slightly worse answers: it produces nonsense, because elimination multiplies the errors until they swamp everything. This is the <b>learning with errors</b> problem (LWE).</p>
     <div class="game" data-game="lwe">
-      <div class="gh"><b>Compare equations with noise</b></div>
+      <div class="gh"><h1 tabindex="-1">Learning with errors</h1></div>
+      <p>An equation gives a clue about unknown numbers. Several independent equations can determine those numbers.</p>
+      <p>In this example, all values wrap around at 97. Noise adds a small error to each result.</p>
+      <details class="hint"><summary>What does the solver assume?</summary><p>The solver treats each equation as exact. With noise, the original numbers may no longer satisfy those equations exactly.</p></details>
+      <h2 class="task"><span>Try it</span>Compare equations with noise</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>Small errors can change the result of an exact solver. Real systems use many more unknowns to make recovery difficult even for methods that allow errors.</p></div>
       <p>The six equations have four unknowns. Solve them without noise. Then add noise and solve them again.</p>
     <div class="row"><label class="row" style="margin:0"><input type="checkbox" id="lweNoise" checked> Add noise e</label><button type="button" class="ghost" id="lweNew">New problem</button><button type="button" id="lweSolve">Solve by elimination</button></div>
     <div class="scroll"><div id="lweTable" class="mono" style="margin-top:10px"></div></div>
@@ -603,7 +669,12 @@
     <p>Noisy equations are a nearest-dot problem in disguise. Every right-hand side that noiseless equations could produce is a dot of a lattice. The published right-hand side is a pin dropped near one of those dots, and the noise is the gap between them. So the reduction attack from the 3D toy applies here too, and elimination failing was not the end of the story: given eight equations in four unknowns, reduction gets the secret right more than 99 times in 100.</p>
     <p>The chart runs that attack for real, on fresh problems with the same clock (97) and noise (−2 to 2) as above, and twice as many equations as unknowns. The attacker takes the shortest vector that reduction finds with every entry inside the noise range and submits it as the noise. Each point is the share of 12 problems where that answer was right, which gives away the secret.</p>
     <div class="game" data-game="cliff">
-      <div class="gh"><b>Find the failure threshold</b></div>
+      <div class="gh"><h1 tabindex="-1">Lattice dimensions</h1></div>
+      <p>Each unknown adds a dimension to the problem. The test uses lattice reduction to look for a short vector that identifies the errors.</p>
+      <p>The chart shows the fraction of fresh problems the method solves at each size.</p>
+      <details class="hint"><summary>How do I read the chart?</summary><p>The horizontal axis counts unknowns. The vertical axis shows the success rate. A point at 50% means the method solved half of the samples.</p></details>
+      <h2 class="task"><span>Try it</span>Find the failure threshold</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>This method can lose accuracy quickly as the size increases. The threshold depends on the samples and the method. It is not a security limit for a real system.</p></div>
       <p>Estimate the number of unknowns at which more than half the tests fail. Enter your estimate. Then run the test.</p>
       <div class="row"><label for="clGuess" style="margin:0">My guess</label><input type="number" id="clGuess" min="4" max="100000" style="width:110px"><button type="button" id="clGo">Run the attack</button></div>
       <div class="fig" style="margin-top:12px;max-width:760px"><svg id="clSvg" viewBox="0 0 640 290" role="img" aria-label="Chart: share of problems the reduction attack solves, against the number of unknowns"></svg></div>
@@ -650,7 +721,12 @@
       </div>
     </div>
     <div class="game" data-game="mldsa">
-      <div class="gh"><b>Read the signature charts</b></div>
+      <div class="gh"><h1 tabindex="-1">ML-DSA signing</h1></div>
+      <p>ML-DSA hides the secret key behind a random value for each signature. The example uses one secret number, s.</p>
+      <p>The signer normally discards some results near the ends of the range. The charts show what changes when you remove this rule.</p>
+      <details class="hint"><summary>What do the two charts show?</summary><p>One chart uses a positive sign for s. The other uses a negative sign. Each bar counts how often a value occurs.</p></details>
+      <h2 class="task"><span>Try it</span>Read the signature charts</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>Without the rule, the center of the range shifts with the secret. The discard rule keeps the accepted range the same for different secrets.</p></div>
       <p>Clear the discard checkbox. Sign 10,000 messages. Use the charts to find s. For c = +1, the range is s − 20 to s + 20.</p>
       <div class="row"><label for="mdGuess" style="margin:0">s =</label><input type="number" id="mdGuess" min="-6" max="6" style="width:100px"><button type="button" id="mdCheck">Check</button></div>
       <div class="out" id="mdGame" aria-live="polite"></div>
@@ -677,7 +753,12 @@
     <p>So in the toy a signature is two things: a hash (the challenge) and a short list of smallish numbers (the response). The public key is a table of random-looking numbers and one more list, t. Checking means plugging the response into the public equations, rounding, and seeing whether the hash comes out the same. The private key is never needed. The discard rule from the chart above closes the one leak shown there, the response's range shifting with the secret.</p>
     <p>Real ML-DSA differs from the toy in more than size. Its numbers are polynomials. Its challenge is a polynomial with 39 entries of +1 or −1 where the toy's is a single +1 or −1, which leaves a forger about 2<sup>192</sup> challenges to guess among where the toy leaves 2. Its public key carries only a rounded-off t, and the signature gains a third field, a short hint, that lets the verifier correct for what the rounding dropped. It hashes the public key in with the message, so a signature is tied to one key. And its discard rules have a few more conditions than the two shown here.</p>
     <div class="game" data-game="sigcheck">
-      <div class="gh"><b>Check four signatures</b></div>
+      <div class="gh"><h1 tabindex="-1">Signature verification</h1></div>
+      <p>An ML-DSA verifier checks both the size of the response z and a hash that links the signature to the message.</p>
+      <p>The example checks the size first. If z passes that check, the verifier compares the hashes.</p>
+      <details class="hint"><summary>Why use two checks?</summary><p>A small response alone does not prove that the message is correct. A matching hash alone does not limit the size of the response.</p></details>
+      <h2 class="task"><span>Try it</span>Check four signatures</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>Both checks must pass. A change to the message can invalidate a signature even if every number in it stays the same.</p></div>
       <p>The verifier checks the size of z and compares the hashes. Select the result for each signature. The key uses the seed “correct horse”.</p>
       <div id="tsQuiz"></div>
       <div class="out" id="tsQuizOut" aria-live="polite"></div>
@@ -738,7 +819,12 @@
     <div class="out" id="mvOut" aria-live="polite"></div>
     <p>The three parameter sets are the same scheme at three sizes, and the bigger ones cost bytes: 2,420, 3,309 and 4,627 per signature. The context string lets a verifier reject a signature that was made for a different purpose, as long as each purpose uses its own context and the verifier checks for the one it expects. The pre-hash mode is for signers that can only be handed a hash. It is deliberately incompatible with pure mode, and both sides have to agree on which hash. ML-DSA-ETH is a proposal for the EVM, where Keccak is cheap and SHAKE256 is not. It is not FIPS 204, and a signature made for one does not verify under the other.</p>
     <div class="game" data-game="mlvariants">
-      <div class="gh"><b>Compare ML-DSA variants</b></div>
+      <div class="gh"><h1 tabindex="-1">ML-DSA compatibility</h1></div>
+      <p>Two systems can use ML-DSA and still disagree about what they sign. A signature covers a specific sequence of bytes.</p>
+      <p>Compare the mode, message and context. A context is a label that identifies the use of the signature.</p>
+      <details class="hint"><summary>Is a precomputed hash the same as a message?</summary><p>No. The standard prehash mode includes information about the hash algorithm. Signing a digest as an ordinary message uses a different format.</p></details>
+      <h2 class="task"><span>Try it</span>Compare ML-DSA variants</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The signer and verifier must build the same input. The algorithm name alone does not guarantee compatibility.</p></div>
       <p>Both systems in each pair use ML-DSA. Decide if the verifier will accept each signature.</p>
       <div id="mvQuiz"></div>
       <div class="out" id="mvQuizOut" aria-live="polite"></div>
@@ -782,6 +868,14 @@
   </div>
   <div class="rung"><span class="lv l2">How it works</span>
     <p>The toy sends one bit. The receiver's public key is an LWE instance (A, t = A·s + e). To send bit m, the sender mixes the public key with their own small random numbers and adds m × (half the clock) to one value. The receiver subtracts off the part they can compute with s. What's left is a point on a clock face: near the top means 0, near the bottom means 1. Noise nudges it sideways, but not far enough to cross over.</p>
+    <a class="demo-link" href="#demo-mlkem">Explore the example ↑</a>
+    <p>Slide the noise up and some points cross to the wrong half: decryption fails. Slide it to zero and decryption is perfect, but the public key is then a plain set of equations that anyone can solve. Real parameters put the noise where failures happen about once in 2¹³⁹ messages for the smallest parameter set and the equations still can't be solved.</p>
+    <div class="game" data-game="mlkem">
+      <div class="gh"><h1 tabindex="-1">ML-KEM key exchange</h1></div>
+      <p>ML-KEM lets two parties establish a shared secret. This smaller model sends one bit at a time to show how the receiver reads a noisy value.</p>
+      <p>The ciphertext is public. The receiver uses a private key to remove most of the variation.</p>
+      <details class="hint" id="demo-mlkem"><summary>How can the receiver tolerate noise?</summary><p>The model places 0 and 1 far apart on a dial. After the receiver removes the key-dependent part, a small error still leaves the value on the correct side.</p>
+        <p>Send a 0 and a 1. Increase the noise. Check which side of the dial each bit reaches.</p>
     <div class="lab even">
       <div class="fig"><svg id="mkDial" viewBox="0 0 420 300" role="img" aria-label="Clock face showing where decrypted values land: near the top for bit 0, near the bottom for bit 1"></svg></div>
       <div class="ctl">
@@ -790,9 +884,9 @@
         <div class="out" id="kmOut" aria-live="polite"></div>
       </div>
     </div>
-    <p>Slide the noise up and some points cross to the wrong half: decryption fails. Slide it to zero and decryption is perfect, but the public key is then a plain set of equations that anyone can solve. Real parameters put the noise where failures happen about once in 2¹³⁹ messages for the smallest parameter set and the equations still can't be solved.</p>
-    <div class="game" data-game="mlkem">
-      <div class="gh"><b>Read eight encrypted bits</b></div>
+      </details>
+      <h2 class="task"><span>Try it</span>Read eight encrypted bits</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The private key changes an uncertain guess into a reliable decision in this example. Real ML-KEM combines many values to establish a shared key.</p></div>
       <p>Use only the ciphertext to estimate each bit. Then use the private key to read each bit.</p>
       <div id="kmGame"></div>
       <div class="out" id="kmGameOut" aria-live="polite"></div>
@@ -844,7 +938,12 @@
       </div>
     </div>
     <div class="game" data-game="leak">
-      <div class="gh"><b>Identify the signing basis</b></div>
+      <div class="gh"><h1 tabindex="-1">Falcon signature sampling</h1></div>
+      <p>A Falcon signer uses a private lattice basis to choose a point near a target. There are several ways to choose that point.</p>
+      <p>The plot shows many choices together. A pattern can appear even when each signature looks different.</p>
+      <details class="hint"><summary>What should I compare?</summary><p>Look at the directions of the edges of the point cloud. Compare them with the directions in each candidate basis.</p></details>
+      <h2 class="task"><span>Try it</span>Identify the signing basis</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>Simple rounding can leave a pattern that follows the private basis. A secure signer uses carefully chosen randomness to avoid that pattern.</p></div>
       <p>Sign 600 messages. Compare the pattern with the three bases. Select the basis that the signer used.</p>
       <div class="picks" id="leakPicks" role="group" aria-label="Candidate secret bases"></div>
       <div class="out" id="leakGame" aria-live="polite"></div>
@@ -888,7 +987,12 @@
     <div class="fig" style="padding:14px"><div class="lgrid mono" id="lampGrid"></div><p class="small mute" style="margin-bottom:0">Cells show public hashes. Revealed secrets: green (message 1), amber (message 2). Red columns have both secrets public, so a forger can pick either bit there.</p></div>
   </div>
     <div class="game" data-game="lamport">
-      <div class="gh"><b>Test a one-time key</b></div>
+      <div class="gh"><h1 tabindex="-1">One-time signatures</h1></div>
+      <p>A Lamport key has two secrets for each bit position. A signature reveals one secret from each pair, according to the message hash.</p>
+      <p>The grid shows which secrets each signature reveals. A second message can reveal more of the same key.</p>
+      <details class="hint"><summary>How do I read a column?</summary><p>Each column represents one bit. If the two messages have different bits in that column, both choices become visible.</p></details>
+      <h2 class="task"><span>Try it</span>Test a one-time key</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>A third message can use a combination of secrets that the earlier signatures already revealed. This is why a one-time key must sign only one message.</p></div>
       <p>Sign both messages with the same key. Find a different message that needs only the secrets that the two signatures show.</p>
       <div class="row"><input type="text" id="lfIn" placeholder="a new message" style="flex:1" autocomplete="off"><button type="button" id="lfTry">Try it</button><button type="button" class="ghost" id="lfAuto">Search random words</button></div>
       <div class="out" id="lfOut" aria-live="polite"></div>
@@ -927,6 +1031,14 @@
     <p><span class="chip w">Not a NIST standard</span> SHRINCS is an experimental draft written for Bitcoin. It belongs here because it is the trade from steps 3 and 4 made into one scheme. Step 3 gave a small signature as long as the signer remembers which one-time keys are spent. Step 4 removed the remembering and paid for it with 8 KB. SHRINCS puts both behind one public key: a small counted signature while the wallet is sure of its count, and a large uncounted one for when it isn't.</p>
     <p>Think of a book of numbered tickets, each good for one use, and a bulky pass that always works. Tear off tickets while you know which one is next. If you ever lose your place, don't guess. Use the pass.</p>
     <p>The tickets are a lopsided Merkle tree. The first one-time key hangs one step below the root, the second two steps, and so on. So the first signature carries one sibling hash, the second carries two, and each signature is normally 16 bytes longer than the one before. A Bitcoin key usually signs once or a few times, which keeps most signatures at the small end.</p>
+    <a class="demo-link" href="#demo-shrincs">Explore the example ↑</a>
+    <p>Sign a few times, then restore from the backup and sign again. The seed, with the tree's shape and depth that the wallet chose when it made the key, brings back every one-time key. It can't say how many are spent. A restored wallet that started again at key 1 would sign a second message with a used one-time key, which is the mistake the Lamport toy punished. So after a restore, or any doubt about the count, the wallet signs with the large path for the rest of that key's life.</p>
+    <div class="game" data-game="shrincs">
+      <div class="gh"><h1 tabindex="-1">Wallet state and SHRINCS</h1></div>
+      <p>SHRINCS gives a wallet two ways to sign. The smaller signature requires a reliable count of used one-time keys.</p>
+      <p>The larger signature does not need that count. A seed backup can restore keys without restoring the count.</p>
+      <details class="hint" id="demo-shrincs"><summary>What can change the count?</summary><p>A second device may sign independently. An old backup may omit recent signatures. Check whether the wallet can rule out reuse.</p>
+        <p>Sign twice. Restore the wallet from its seed. Then sign again and compare the sizes.</p>
   <div class="lab">
     <div class="fig"><svg id="shrSvg" viewBox="0 0 640 172" role="img" aria-label="A lopsided Merkle tree: ten numbered one-time keys hang at increasing depth below the root, with the path and sibling hashes of the latest signature highlighted"></svg>
       <div class="sz" id="shrBars" aria-label="Signature sizes compared"></div></div>
@@ -936,9 +1048,9 @@
       <div class="out" id="shrOut" aria-live="polite"></div>
     </div>
   </div>
-    <p>Sign a few times, then restore from the backup and sign again. The seed, with the tree's shape and depth that the wallet chose when it made the key, brings back every one-time key. It can't say how many are spent. A restored wallet that started again at key 1 would sign a second message with a used one-time key, which is the mistake the Lamport toy punished. So after a restore, or any doubt about the count, the wallet signs with the large path for the rest of that key's life.</p>
-    <div class="game" data-game="shrincs">
-      <div class="gh"><b>Select a SHRINCS signature</b></div>
+      </details>
+      <h2 class="task"><span>Try it</span>Select a SHRINCS signature</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The counter is part of the security of the smaller signature. If the wallet cannot trust it, the larger option avoids reuse of a counted key.</p></div>
       <p>Read the state of each wallet. Select the signature type that the wallet can safely use.</p>
       <div id="shrQuiz"></div>
       <div class="out" id="shrQuizOut" aria-live="polite"></div>
@@ -973,7 +1085,12 @@
   </div>
     <p class="small mute">At full size leanSPHINCS has 64 digits in each layer and a target of 128, against an average of 96. The verifier hashes 64 steps where a random message would cost 96, and the signer tries about <span id="wcReal">14,700</span> counters to get there.</p>
     <div class="game" data-game="grind">
-      <div class="gh"><b>Reduce verification work</b></div>
+      <div class="gh"><h1 tabindex="-1">Hash chain verification</h1></div>
+      <p>Each move along a hash chain applies the hash function once. The signer reveals a value partway along each chain.</p>
+      <p>The verifier finishes the chains. A counter search lets the signer choose a message encoding with a specific sum of positions.</p>
+      <details class="hint"><summary>What does Grind do?</summary><p>It tests counter values until the digits add up to the target. A larger sum leaves fewer steps for the verifier.</p></details>
+      <h2 class="task"><span>Try it</span>Reduce verification work</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>Moving forward on one chain changes the total. To keep the same total, another chain must move backward. That would require reversing a hash.</p></div>
       <p>Adjust the target so that the verifier needs at most six steps. Select Grind. When the search stops, select Forge.</p>
     </div>
     <p><b>Where the signature goes.</b> Under draft EIP-8288 a transaction carries a 96-byte note for each signature it relies on: which scheme, which message, which key. The signature travels beside it through the mempool. Mempool nodes check the signatures and proofs they receive, fold them into combined proofs, and pass those on about once a second. The block builder then makes one proof for the transactions it includes, and the block arrives with that proof and the notes. The next section explains <a href="#stark">how such a proof works</a>.</p>
@@ -989,7 +1106,12 @@
     </div>
   </div>
     <div class="game" data-game="aggregate">
-      <div class="gh"><b>Compare proof sizes</b></div>
+      <div class="gh"><h1 tabindex="-1">Signature aggregation</h1></div>
+      <p>A block can carry each signature and public key. Another option is one proof for the group and a short note for each signature.</p>
+      <p>The chart compares these choices. The model keeps the proof size fixed as the group grows.</p>
+      <details class="hint"><summary>Which sizes change?</summary><p>Each extra transaction adds a full signature and key to the first option. It adds only a note to the second option.</p></details>
+      <h2 class="task"><span>Try it</span>Compare proof sizes</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The proof has a large fixed cost. Once enough signatures share that cost, the smaller notes save space. Real proof sizes can vary.</p></div>
       <p>A signature and key use 7,772 bytes. One proof uses 283 KiB plus 96 bytes per signature in this model. Estimate the minimum number of signatures that makes the proof smaller.</p>
       <div class="row"><label for="agGuess" style="margin:0">My guess</label><input type="number" id="agGuess" min="1" style="width:110px"><button type="button" id="agGo">Reveal</button></div>
       <div class="out" id="agGameOut" aria-live="polite"></div>
@@ -1042,7 +1164,12 @@
   <div id="sizeBars" style="margin:16px 0"></div>
     <p>The public key matters as much as the signature. With ECDSA the public key is recovered from the signature, so a transaction carries 65 bytes in all. None of the NIST schemes does that in its standard form, so the key has to be sent with each transaction or stored once and looked up.</p>
     <div class="game" data-game="pack">
-      <div class="gh"><b>Fill a block</b></div>
+      <div class="gh"><h1 tabindex="-1">Block capacity</h1></div>
+      <p>A block has a limited number of bytes. The number of transactions that fit depends on the data each transaction carries.</p>
+      <p>This model sets aside space only for signatures and public keys. It leaves out other transaction data.</p>
+      <details class="hint"><summary>How do I estimate capacity?</summary><p>An ML-DSA-44 signature uses 2,420 bytes. Its public key uses 1,312 bytes. Add the sizes, then count how many complete pairs fit.</p></details>
+      <h2 class="task"><span>Try it</span>Fill a block</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>The public key takes space too. A partial key or signature cannot form another transaction, so round the result down.</p></div>
       <p>The block has 65,000 bytes for keys and signatures. Estimate how many ML-DSA-44 transactions fit. Include one public key and one signature per transaction.</p>
       <div class="row"><label for="pkGuess" style="margin:0">My guess</label><input type="number" id="pkGuess" min="1" max="1000" style="width:110px"><button type="button" id="pkGo">Pack it</button>
         <label for="pkScheme" style="margin:0 0 0 8px">then try</label><select id="pkScheme"></select></div>
@@ -1146,7 +1273,12 @@
     <div class="fig" style="padding:14px"><div class="tgrid" id="tgrid"></div><p class="small mute" style="margin-bottom:0">256 committed cells. Red: inconsistent. Outlined: opened by the verifier.</p></div>
   </div>
     <div class="game" data-game="stark">
-      <div class="gh"><b>Set the verification level</b></div>
+      <div class="gh"><h1 tabindex="-1">STARK verification</h1></div>
+      <p>A STARK lets a verifier check a computation without repeating all of it. This example shows how random checks can detect errors.</p>
+      <p>Stretching adds related values to the table. In this model, an incorrect result then affects many positions.</p>
+      <details class="hint"><summary>How do repeated checks help?</summary><p>With stretching, each independent check misses the error with probability 1 in 4. Multiply the miss probabilities to find the chance that all checks miss it.</p></details>
+      <h2 class="task"><span>Try it</span>Set the verification level</h2>
+      <div class="takeaway" hidden><b>What this shows</b><p>Each extra check divides the chance of missing the error by four in this model. A real STARK also uses other checks to link the table to the computation.</p></div>
       <p>Enable stretching. Find the minimum number of checks that makes the probability of an undetected error less than one in a billion. Select Run the verifier.</p>
       <div class="out" id="tGame" aria-live="polite"></div>
     </div>

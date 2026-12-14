@@ -181,9 +181,21 @@ main{padding:0 clamp(16px,4vw,68px) 48px;width:100%;max-width:1220px;margin-inli
 .part h2{font-size:24px}
 .gh{display:block}
 .gh:before{content:attr(data-part);color:var(--acc);display:block;margin-bottom:10px}
-.gh b{display:block;font-size:clamp(28px,3.1vw,46px);line-height:1.12;letter-spacing:-.042em;outline:none;text-wrap:balance}
+.gh h1{display:block;font-size:clamp(28px,3.1vw,46px);line-height:1.12;letter-spacing:-.042em;outline:none;text-wrap:balance}
 .gdone{display:none}
-.game>p:first-of-type{font-size:clamp(16px,1.45vw,19px);color:var(--mute);margin:14px 0 26px;max-width:68ch}
+.game>p{font-size:clamp(16px,1.36vw,18px);margin:10px 0;max-width:68ch}
+.hint summary,#depth>summary{cursor:pointer;font-weight:650;color:var(--acc);padding:10px 0;font-size:16px}
+.demo-link{color:var(--acc);font-weight:600}
+.hint p{margin-top:0;color:var(--mute)}
+.task{font-size:21px;line-height:1.35;border-top:1px solid var(--line);margin:14px 0 0;padding-top:22px}
+.task span{display:inline-block;font:700 12px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);background:var(--panel);padding:6px 10px;border-radius:8px;vertical-align:3px;margin-right:10px}
+.task+p{margin-bottom:18px;color:var(--mute)}
+.takeaway{margin-top:24px;border-left:3px solid var(--safe);background:color-mix(in srgb,var(--safe) 8%,var(--bg));padding:16px 20px;border-radius:0 12px 12px 0}
+.takeaway b{color:var(--safe)}.takeaway p{margin:4px 0 0}
+#depth{margin-top:14px;background:var(--bg);border:1px solid var(--line);border-radius:16px}
+#depth>summary{padding:15px 20px}
+#depth .band{border:0;box-shadow:none;padding-top:12px}
+#depth .band h2{font-size:24px}
 .game .lab{gap:16px;align-items:stretch;margin-bottom:14px}
 .game .ctl,.game .fig{padding:clamp(12px,1.5vw,24px);overflow-wrap:anywhere}
 .game .ctl>label:first-child{margin-top:0}
